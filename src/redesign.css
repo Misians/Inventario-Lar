@@ -1771,6 +1771,13 @@
    SIMPLIFICAÇÃO UI/UX — FILAMENTOS COMPACTOS EXPANSÍVEIS
    ========================================================= */
 
+.filament-stock-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
 .filament-stock-item {
   border: 1px solid var(--line);
   border-radius: 12px;
