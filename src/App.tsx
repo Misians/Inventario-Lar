@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { onAuthStateChanged, reload, sendEmailVerification, signOut } from 'firebase/auth'
 import { addDoc, arrayUnion, collection, doc, getDoc, getDocs, orderBy, query, runTransaction, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore'
-import { AlertCircle, ArrowDownToLine, BarChart3, Bell, CalendarDays, Check, ChevronDown, ClipboardList, Cpu, Download, FileText, FolderKanban, Lightbulb, LogOut, Mail, Menu, Moon, Package, PanelLeftClose, PanelLeftOpen, Plus, Printer, Search, Settings, Settings2, ShieldCheck, Sun, UserRoundCheck, Users, X } from 'lucide-react'
+import { Accessibility, AlertCircle, ArrowDownToLine, BarChart3, Bell, CalendarDays, Check, ChevronDown, ClipboardList, Download, FileText, FolderKanban, Lightbulb, LogOut, Mail, Menu, Moon, Package, PanelLeftClose, PanelLeftOpen, Plus, Printer, Search, Settings, Settings2, ShieldCheck, Sun, UserRoundCheck, Users, X } from 'lucide-react'
 import naoRobotImg from './assets/nao-robot.png'
 import { auth, db, isFirebaseConfigured } from './lib/firebase'
 import { generateEquipmentCode, generateUnitCodes, getEquipmentUnitCodes } from './lib/codes'
@@ -1173,8 +1173,8 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
                     <span>LUMEN</span>
                   </div>
                 ) : (
-                  <div className="lab-hero-emblem" data-lab="lita">
-                    <Cpu size={58} />
+                  <div className="lab-hero-emblem" data-lab="lita" title="Laboratório de Tecnologias Assistivas">
+                    <Accessibility size={58} />
                     <span>LITA</span>
                   </div>
                 )}
