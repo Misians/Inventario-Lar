@@ -52,6 +52,7 @@ service cloud.firestore {
     function validFilamentConsumptionOnApproval() {
       return !('filament_stock_id' in resource.data)
         || resource.data.filament_stock_id == null
+        || ('filaments' in resource.data && resource.data.filaments is list && resource.data.filaments.size() > 1)
         || (exists(filamentStockPath(resource.data.filament_stock_id))
           && existsAfter(filamentStockPath(resource.data.filament_stock_id))
           && get(filamentStockPath(resource.data.filament_stock_id)).data.quantity_grams
@@ -393,10 +394,11 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly([
           'id', 'lab_id', 'user_id', 'student_name', 'student_email', 'teacher_id',
           'teacher_name', 'teacher_email', 'reservation_date', 'start_time',
-          'end_time', 'purpose', 'filament_stock_id', 'filament_type',
+          'end_time', 'purpose', 'filaments', 'filament_stock_id', 'filament_type',
           'filament_color', 'filament_brand', 'filament_requested_grams',
           'filament_finish_spool', 'filament_out_of_stock', 'status', 'created_at'
         ])
+        && (!('filaments' in request.resource.data) || request.resource.data.filaments is list)
         && request.resource.data.id == reservationId
         && request.resource.data.user_id == request.auth.uid
         && request.resource.data.status == 'pending'

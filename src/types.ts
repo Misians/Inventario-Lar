@@ -54,6 +54,15 @@ export type FilamentStock = {
   updated_by: string
 }
 
+export type ReservationFilamentItem = {
+  filament_stock_id: string
+  filament_type: string
+  filament_color: string
+  filament_brand: string
+  requested_grams: number
+  finish_spool: boolean
+}
+
 export type Reservation = {
   id: string
   lab_id?: LabId
@@ -67,6 +76,7 @@ export type Reservation = {
   start_time: string
   end_time: string
   purpose: string
+  filaments?: ReservationFilamentItem[]
   filament_stock_id: string | null
   filament_type: string | null
   filament_color: string | null

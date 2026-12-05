@@ -154,7 +154,16 @@ export function PrinterPage({ reservations, filamentStock, role, formatDate, onD
                       <span><Clock3 size={13} /> {item.start_time}–{item.end_time} · orientador: {item.teacher_name}</span>
                       <span>
                         <Package size={13} />{' '}
-                        {item.filament_stock_id
+                        {item.filaments && item.filaments.length > 0 ? (
+                          <span className="reservation-filaments-inline">
+                            {item.filaments.map((f, idx) => (
+                              <span key={`${f.filament_stock_id}-${idx}`} className="reservation-filament-chip">
+                                <span className="filament-swatch" style={{ backgroundColor: getFilamentSwatchColor(f.filament_color) }} aria-hidden="true" />
+                                {f.filament_type} · {f.filament_color} ({f.finish_spool ? 'restante' : `${f.requested_grams} g`})
+                              </span>
+                            ))}
+                          </span>
+                        ) : item.filament_stock_id
                           ? `${item.filament_type} · ${item.filament_color} · ${item.filament_brand} (${item.filament_finish_spool ? 'restante da bobina' : `${item.filament_requested_grams} g estimados`})`
                           : item.filament_out_of_stock
                             ? 'Filamento informado como esgotado'

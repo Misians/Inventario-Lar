@@ -7,7 +7,7 @@ import naoRobotImg from './assets/nao-robot.png'
 import { auth, db, isFirebaseConfigured } from './lib/firebase'
 import { generateEquipmentCode, generateUnitCodes, getEquipmentUnitCodes } from './lib/codes'
 import { LABORATORIES, getItemLabId, getLabInfo, getUserLabs, hasLabAccess } from './lib/labs'
-import type { AccessProfile, AppNotification, Equipment, FilamentStock, LabId, Loan, Reservation, Role, Tab, UiPreferences } from './types'
+import type { AccessProfile, AppNotification, Equipment, FilamentStock, LabId, Loan, Reservation, ReservationFilamentItem, Role, Tab, UiPreferences } from './types'
 import { EquipmentTable } from './components/EquipmentTable'
 import { AccessRequests, AccessStatus, Login, Modal, Nav, PasswordChangeForm, SectionHeading, Stat, UernLogo } from './components/ui'
 import { getInitials } from './utils/format'
@@ -264,8 +264,10 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
   const [equipmentQuantity, setEquipmentQuantity] = useState(1)
   const [selectedUnitCodes, setSelectedUnitCodes] = useState<string[]>([])
   const [selectedReturnMap, setSelectedReturnMap] = useState<Record<string, string[]>>({})
-  const [reservationFilamentId, setReservationFilamentId] = useState('')
-  const [finishFilamentSpool, setFinishFilamentSpool] = useState(false)
+  const [filamentMode, setFilamentMode] = useState<'none' | 'stock' | 'out_of_stock'>('none')
+  const [reservationFilaments, setReservationFilaments] = useState<Array<{ stockId: string; grams: string; finishSpool: boolean }>>([
+    { stockId: '', grams: '', finishSpool: false },
+  ])
   const [error, setError] = useState(initialError)
   const [notice, setNotice] = useState('')
   const [passwordChangeOpen, setPasswordChangeOpen] = useState(false)
@@ -481,8 +483,8 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
     setEquipmentQuantity(1)
     setSelectedUnitCodes([])
     setSelectedReturnMap({})
-    setReservationFilamentId('')
-    setFinishFilamentSpool(false)
+    setFilamentMode('none')
+    setReservationFilaments([{ stockId: '', grams: '', finishSpool: false }])
   }
   const openLoan = (item: Equipment) => {
     if (!hasLabAccess(profile, item.lab_id)) {
@@ -497,7 +499,12 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
   }
   const canBorrowEquipment = (item: Equipment) => hasLabAccess(profile, item.lab_id)
   const activeLoan = (item: Equipment) => loans.some((loan) => loan.equipment_id === item.id && !loan.returned_at)
-  const selectedReservationFilament = scopedFilamentStock.find((item) => item.id === reservationFilamentId)
+
+  const openReservationModal = () => {
+    setFilamentMode('none')
+    setReservationFilaments([{ stockId: '', grams: '', finishSpool: false }])
+    setModal('reservation')
+  }
 
   const updatePreferences = (next: UiPreferences) => {
     try {
@@ -749,21 +756,42 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
           throw new Error('Essa reserva já foi analisada.')
         }
 
-        const current = currentReservation.data()
-        if (status === 'approved' && typeof current.filament_stock_id === 'string') {
-          const stockRef = doc(firestore, 'filament_stock', current.filament_stock_id)
-          const stockSnapshot = await transaction.get(stockRef)
-          if (!stockSnapshot.exists()) throw new Error('O filamento associado à reserva não existe mais no estoque.')
-          const availableGrams = stockSnapshot.data().quantity_grams
-          const requestedGrams = current.filament_requested_grams
-          if (availableGrams < requestedGrams || (current.filament_finish_spool && availableGrams <= 0)) {
-            throw new Error('Estoque insuficiente para aprovar esta reserva. Ajuste o consumo ou reabasteça o filamento.')
+        const current = currentReservation.data() as Reservation
+        if (status === 'approved') {
+          if (Array.isArray(current.filaments) && current.filaments.length > 0) {
+            const stockRefs = current.filaments.map((item) => doc(firestore, 'filament_stock', item.filament_stock_id))
+            const stockSnapshots = await Promise.all(stockRefs.map((ref) => transaction.get(ref)))
+            current.filaments.forEach((item, index) => {
+              const snap = stockSnapshots[index]
+              if (!snap.exists()) throw new Error(`O filamento ${item.filament_type} (${item.filament_color}) não existe mais no estoque.`)
+              const availableGrams = snap.data().quantity_grams
+              if (availableGrams < item.requested_grams || (item.finish_spool && availableGrams <= 0)) {
+                throw new Error(`Estoque insuficiente para ${item.filament_type} (${item.filament_color}). Ajuste o consumo ou reabasteça.`)
+              }
+            })
+            current.filaments.forEach((item, index) => {
+              const availableGrams = stockSnapshots[index].data()!.quantity_grams
+              transaction.update(stockRefs[index], {
+                quantity_grams: item.finish_spool ? 0 : availableGrams - item.requested_grams,
+                updated_at: new Date().toISOString(),
+                updated_by: profile.id,
+              })
+            })
+          } else if (typeof current.filament_stock_id === 'string') {
+            const stockRef = doc(firestore, 'filament_stock', current.filament_stock_id)
+            const stockSnapshot = await transaction.get(stockRef)
+            if (!stockSnapshot.exists()) throw new Error('O filamento associado à reserva não existe mais no estoque.')
+            const availableGrams = stockSnapshot.data().quantity_grams
+            const requestedGrams = current.filament_requested_grams
+            if (availableGrams < requestedGrams || (current.filament_finish_spool && availableGrams <= 0)) {
+              throw new Error('Estoque insuficiente para aprovar esta reserva. Ajuste o consumo ou reabasteça o filamento.')
+            }
+            transaction.update(stockRef, {
+              quantity_grams: current.filament_finish_spool ? 0 : availableGrams - requestedGrams,
+              updated_at: new Date().toISOString(),
+              updated_by: profile.id,
+            })
           }
-          transaction.update(stockRef, {
-            quantity_grams: current.filament_finish_spool ? 0 : availableGrams - requestedGrams,
-            updated_at: new Date().toISOString(),
-            updated_by: profile.id,
-          })
         }
 
         transaction.update(reservationRef, { status })
@@ -782,20 +810,27 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
     const form = new FormData(event.currentTarget)
     const teacher = teachers.find((item) => item.id === String(form.get('teacher_id')))
     if (!teacher) return setError('Selecione um professor aprovado.')
-    const stockChoice = String(form.get('filament_stock_id') ?? '')
-    const reportsOutOfStock = stockChoice === 'out_of_stock'
-    const stockId = reportsOutOfStock ? '' : stockChoice
-    const filament = filamentStock.find((item) => item.id === stockId)
-    const finishSpool = form.get('filament_finish_spool') === 'on'
-    const requestedGrams = finishSpool ? 0 : Number(form.get('filament_requested_grams') ?? 0)
-    if (stockId && !filament) return setError('Selecione um filamento disponível no estoque.')
-    if (filament && !finishSpool && (!Number.isSafeInteger(requestedGrams) || requestedGrams < 1)) {
-      return setError('Informe o consumo estimado em gramas ou marque que a bobina será totalmente consumida.')
+    const reportsOutOfStock = filamentMode === 'out_of_stock'
+    const selectedEntries = filamentMode === 'stock' ? reservationFilaments : []
+    if (filamentMode === 'stock') {
+      if (selectedEntries.length === 0) return setError('Adicione pelo menos um filamento ou selecione que não usará filamento.')
+      const seenIds = new Set<string>()
+      for (const entry of selectedEntries) {
+        if (!entry.stockId) return setError('Selecione a bobina em todas as linhas de filamento.')
+        if (seenIds.has(entry.stockId)) return setError('Não repita a mesma bobina na reserva; some o consumo estimado.')
+        seenIds.add(entry.stockId)
+        const filament = filamentStock.find((item) => item.id === entry.stockId)
+        if (!filament) return setError('Selecione um filamento disponível no estoque.')
+        const grams = entry.finishSpool ? 0 : Number(entry.grams)
+        if (!entry.finishSpool && (!Number.isSafeInteger(grams) || grams < 1)) {
+          return setError(`Informe o consumo em gramas para ${filament.filament_type} (${filament.color}).`)
+        }
+        if (!entry.finishSpool && grams > filament.quantity_grams) {
+          return setError(`O consumo informado para ${filament.filament_type} (${filament.color}) é maior que o disponível.`)
+        }
+      }
     }
-    if (filament && !finishSpool && requestedGrams > filament.quantity_grams) {
-      return setError('O consumo informado é maior que a quantidade disponível dessa bobina.')
-    }
-    if (!filament && finishSpool) return setError('Selecione uma bobina para informar que ela será totalmente consumida.')
+
     const ref = doc(collection(firestore, 'printer_reservations'))
     const reservationLabId: LabId = activeLab
     const reservationDate = String(form.get('reservation_date'))
@@ -803,13 +838,25 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
     const endTime = String(form.get('end_time'))
     try {
       await runTransaction(firestore, async (transaction) => {
-        const stockRef = filament ? doc(firestore, 'filament_stock', filament.id) : null
-        const stockSnapshot = stockRef ? await transaction.get(stockRef) : null
-        if (filament && (!stockSnapshot?.exists()
-          || stockSnapshot.data().quantity_grams < (finishSpool ? 1 : requestedGrams))) {
-          throw new Error('O estoque mudou ou não é suficiente. Atualize a tela e tente novamente.')
-        }
-        const stockData = stockSnapshot?.data()
+        const stockRefs = selectedEntries.map((entry) => doc(firestore, 'filament_stock', entry.stockId))
+        const stockSnapshots = await Promise.all(stockRefs.map((sRef) => transaction.get(sRef)))
+        const filamentsPayload: ReservationFilamentItem[] = selectedEntries.map((entry, idx) => {
+          const snap = stockSnapshots[idx]
+          const grams = entry.finishSpool ? 0 : Number(entry.grams)
+          if (!snap.exists() || snap.data().quantity_grams < (entry.finishSpool ? 1 : grams)) {
+            throw new Error('O estoque mudou ou não é suficiente. Atualize a tela e tente novamente.')
+          }
+          const sData = snap.data()
+          return {
+            filament_stock_id: entry.stockId,
+            filament_type: String(sData.filament_type),
+            filament_color: String(sData.color),
+            filament_brand: String(sData.brand),
+            requested_grams: grams,
+            finish_spool: entry.finishSpool,
+          }
+        })
+        const first = filamentsPayload[0] ?? null
         transaction.set(ref, {
           id: ref.id,
           lab_id: reservationLabId,
@@ -823,12 +870,13 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
           start_time: startTime,
           end_time: endTime,
           purpose: String(form.get('purpose')).trim(),
-          filament_stock_id: filament?.id ?? null,
-          filament_type: stockData?.filament_type ?? null,
-          filament_color: stockData?.color ?? null,
-          filament_brand: stockData?.brand ?? null,
-          filament_requested_grams: requestedGrams,
-          filament_finish_spool: finishSpool,
+          filaments: filamentsPayload,
+          filament_stock_id: first?.filament_stock_id ?? null,
+          filament_type: first?.filament_type ?? null,
+          filament_color: first?.filament_color ?? null,
+          filament_brand: first?.filament_brand ?? null,
+          filament_requested_grams: first?.requested_grams ?? 0,
+          filament_finish_spool: first?.finish_spool ?? false,
           filament_out_of_stock: reportsOutOfStock,
           status: 'pending',
           created_at: new Date().toISOString(),
@@ -1187,7 +1235,7 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
                   <button className="primary-button" onClick={() => exportPdf(equipment, loans, reservations)}><FileText size={16} /> Gerar PDF</button>
                 </div>
               ) : tab === 'printer' ? (
-                <button className="primary-button" onClick={() => { setReservationFilamentId(''); setFinishFilamentSpool(false); setModal('reservation') }}>
+                <button className="primary-button" onClick={openReservationModal}>
                   <CalendarDays size={17} /> Reservar horário
                 </button>
               ) : (tab === 'overview' || tab === 'equipment') && canManage ? (
@@ -1381,7 +1429,7 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
                   <button
                     type="button"
                     className="secondary-button compact-btn"
-                    onClick={() => { setReservationFilamentId(''); setFinishFilamentSpool(false); setModal('reservation') }}
+                    onClick={openReservationModal}
                   >
                     Reservar
                   </button>
@@ -1767,31 +1815,107 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
             </div>
             <label>Finalidade / peça a imprimir<input name="purpose" placeholder="Descreva a peça e o projeto..." maxLength={500} required /></label>
             <label>
-              Bobina de filamento
-              <select name="filament_stock_id" value={reservationFilamentId} onChange={(event) => { setReservationFilamentId(event.target.value); setFinishFilamentSpool(false) }}>
-                <option value="">Não usarei filamento do laboratório</option>
+              Uso de filamento
+              <select
+                value={filamentMode}
+                onChange={(event) => {
+                  const next = event.target.value as 'none' | 'stock' | 'out_of_stock'
+                  setFilamentMode(next)
+                  if (next === 'stock' && reservationFilaments.length === 0) {
+                    setReservationFilaments([{ stockId: '', grams: '', finishSpool: false }])
+                  }
+                }}
+              >
+                <option value="none">Não usarei filamento do laboratório</option>
+                <option value="stock">Usar filamento(s) do laboratório (1 ou mais cores)</option>
                 <option value="out_of_stock">Informar que o filamento acabou</option>
-                {filamentStock.filter((item) => item.quantity_grams > 0).map((item) => (
-                  <option key={item.id} value={item.id}>{item.filament_type} · {item.color} · {item.brand} ({item.quantity_grams} g)</option>
-                ))}
               </select>
             </label>
-            {selectedReservationFilament && (
-              <>
-                <label>
-                  Consumo estimado (g)
-                  <input name="filament_requested_grams" type="number" min="1" max={selectedReservationFilament.quantity_grams} step="1" required={!finishFilamentSpool} disabled={finishFilamentSpool} />
-                </label>
-                <label className="reservation-finish-spool">
-                  <input name="filament_finish_spool" type="checkbox" checked={finishFilamentSpool} onChange={(event) => setFinishFilamentSpool(event.target.checked)} />
-                  Esta impressão usará o restante e esgotará a bobina
-                </label>
-                <p className="modal-helper">O saldo só será descontado quando a reserva for aprovada pelo professor.</p>
-              </>
+            {filamentMode === 'stock' && (
+              <div className="multi-filament-list">
+                {reservationFilaments.map((row, idx) => {
+                  const rowStock = scopedFilamentStock.find((item) => item.id === row.stockId)
+                  return (
+                    <div className="multi-filament-card" key={idx}>
+                      <div className="multi-filament-card-head">
+                        <span>Filamento {idx + 1}</span>
+                        {reservationFilaments.length > 1 && (
+                          <button
+                            type="button"
+                            className="multi-filament-remove"
+                            onClick={() => setReservationFilaments((prev) => prev.filter((_, i) => i !== idx))}
+                            aria-label="Remover filamento"
+                          >
+                            <X size={14} />
+                          </button>
+                        )}
+                      </div>
+                      <select
+                        value={row.stockId}
+                        onChange={(event) => {
+                          const val = event.target.value
+                          setReservationFilaments((prev) => prev.map((item, i) => (
+                            i === idx ? { ...item, stockId: val, finishSpool: false } : item
+                          )))
+                        }}
+                        required
+                      >
+                        <option value="" disabled>Selecione a bobina...</option>
+                        {scopedFilamentStock.filter((item) => item.quantity_grams > 0).map((item) => (
+                          <option key={item.id} value={item.id}>
+                            {item.filament_type} · {item.color} · {item.brand} ({item.quantity_grams} g)
+                          </option>
+                        ))}
+                      </select>
+                      {rowStock && (
+                        <>
+                          <input
+                            type="number"
+                            min="1"
+                            max={rowStock.quantity_grams}
+                            step="1"
+                            placeholder={`Consumo estimado (máx. ${rowStock.quantity_grams} g)`}
+                            value={row.grams}
+                            disabled={row.finishSpool}
+                            required={!row.finishSpool}
+                            onChange={(event) => {
+                              const val = event.target.value
+                              setReservationFilaments((prev) => prev.map((item, i) => (
+                                i === idx ? { ...item, grams: val } : item
+                              )))
+                            }}
+                          />
+                          <label className="reservation-finish-spool">
+                            <input
+                              type="checkbox"
+                              checked={row.finishSpool}
+                              onChange={(event) => {
+                                const checked = event.target.checked
+                                setReservationFilaments((prev) => prev.map((item, i) => (
+                                  i === idx ? { ...item, finishSpool: checked } : item
+                                )))
+                              }}
+                            />
+                            Usar o restante e esgotar esta bobina
+                          </label>
+                        </>
+                      )}
+                    </div>
+                  )
+                })}
+                <button
+                  type="button"
+                  className="secondary-button compact-btn"
+                  onClick={() => setReservationFilaments((prev) => [...prev, { stockId: '', grams: '', finishSpool: false }])}
+                >
+                  <Plus size={14} /> Adicionar outra cor / filamento
+                </button>
+                <p className="modal-helper">O saldo de todas as bobinas será descontado quando o professor aprovar.</p>
+              </div>
             )}
-            {!selectedReservationFilament && (
+            {filamentMode !== 'stock' && (
               <p className="modal-helper">
-                {reservationFilamentId === 'out_of_stock'
+                {filamentMode === 'out_of_stock'
                   ? 'O pedido ficará sinalizado como filamento esgotado. Nenhum saldo será descontado.'
                   : 'Se você levará material próprio ou não usará filamento, nenhum saldo será descontado.'}
               </p>
