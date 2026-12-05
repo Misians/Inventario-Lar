@@ -86,7 +86,24 @@ export type AccessProfile = {
   created_at: string
 }
 
-export type Tab = 'overview' | 'equipment' | 'history' | 'printer' | 'reports' | 'access' | 'settings' | 'users' | 'projects'
+export type Tab = 'overview' | 'equipment' | 'history' | 'printer' | 'reports' | 'access' | 'settings' | 'users' | 'projects' | 'notifications'
+
+export type NotificationType = 'loan_created' | 'printer_reservation' | 'access_request'
+
+export type AppNotification = {
+  id: string
+  type: NotificationType
+  lab_id?: LabId
+  title: string
+  message: string
+  actor_uid: string
+  actor_name: string
+  actor_email?: string
+  target_uid?: string | null
+  target_tab: Tab
+  read_by: string[]
+  created_at: string
+}
 export type Role = 'professor' | 'aluno' | 'administrador'
 export type UiPreferences = { theme: 'light' | 'dark'; accent: 'blue' | 'green' | 'purple'; density: 'comfortable' | 'compact' }
 

@@ -3,11 +3,12 @@ import type { FormEvent } from 'react'
 import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, orderBy, query, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore'
 import { ArrowLeft, ExternalLink, FileText, FolderKanban, Plus, Search, Trash2, Users } from 'lucide-react'
 import { db } from '../lib/firebase'
-import type { AccessProfile, Project, ProjectDocument, ProjectMember, PublicProfile } from '../types'
+import { LABORATORIES, getLabInfo, getUserLabs } from '../lib/labs'
+import type { AccessProfile, ActiveWorkspace, LabId, Project, ProjectDocument, ProjectMember, PublicProfile } from '../types'
 import { Empty } from '../components/ui'
 import { getInitials } from '../utils/format'
 
-export function ProjectsPage({ profile, canManage }: { profile: AccessProfile; canManage: boolean }) {
+export function ProjectsPage({ profile, canManage, activeLab = 'interlabs' }: { profile: AccessProfile; canManage: boolean; activeLab?: ActiveWorkspace }) {
   const [projects, setProjects] = useState<Project[]>([])
   const [professors, setProfessors] = useState<PublicProfile[]>([])
   const [students, setStudents] = useState<PublicProfile[]>([])
@@ -17,6 +18,7 @@ export function ProjectsPage({ profile, canManage }: { profile: AccessProfile; c
   const [members, setMembers] = useState<ProjectMember[]>([])
   const [pendingMembers, setPendingMembers] = useState<ProjectMember[]>([])
   const [showProjectForm, setShowProjectForm] = useState(false)
+  const [projectLabs, setProjectLabs] = useState<LabId[]>(() => [activeLab === 'interlabs' ? 'lar' : activeLab])
   const [showEditForm, setShowEditForm] = useState(false)
   const [showDocumentForm, setShowDocumentForm] = useState(false)
   const [error, setError] = useState('')
@@ -83,8 +85,26 @@ export function ProjectsPage({ profile, canManage }: { profile: AccessProfile; c
     }
   }, [canManage, membershipStatuses])
 
-  const visibleProjects = useMemo(() => projects.filter((project) =>
-    `${project.name} ${project.description}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())), [projects, search])
+  const visibleProjects = useMemo(() => {
+    const userLabs = getUserLabs(profile)
+    const isAdmin = profile.account_role === 'administrador'
+    return projects.filter((project) => {
+      const pLabs = project.labs && project.labs.length > 0 ? project.labs : ['lar']
+      const matchesLab = activeLab === 'interlabs'
+        ? (isAdmin || pLabs.some((lab) => userLabs.includes(lab)))
+        : pLabs.includes(activeLab)
+      const matchesSearch = `${project.name} ${project.description}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())
+      return matchesLab && matchesSearch
+    })
+  }, [projects, search, activeLab, profile])
+
+  const toggleProjectLab = (labId: LabId) => {
+    setProjectLabs((prev) => (
+      prev.includes(labId)
+        ? (prev.length > 1 ? prev.filter((item) => item !== labId) : prev)
+        : [...prev, labId]
+    ))
+  }
 
   const createProject = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -97,13 +117,13 @@ export function ProjectsPage({ profile, canManage }: { profile: AccessProfile; c
     if (!leader) return setError('Selecione um professor aprovado como líder do projeto.')
     try {
       const reference = await addDoc(collection(db, 'projects'), {
-        name, description, created_by: profile.id, leader_id: leader.id,
+        name, description, labs: projectLabs, created_by: profile.id, leader_id: leader.id,
         created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
       })
       setNotice('Projeto criado com sucesso.')
       setShowProjectForm(false)
       await loadProjects()
-      const project = { id: reference.id, name, description, created_by: profile.id, leader_id: leader.id, created_at: new Date().toISOString(), updated_at: new Date().toISOString() }
+      const project = { id: reference.id, name, description, labs: projectLabs, created_by: profile.id, leader_id: leader.id, created_at: new Date().toISOString(), updated_at: new Date().toISOString() }
       setSelectedProject(project)
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : 'Não foi possível criar o projeto.')
@@ -470,6 +490,21 @@ export function ProjectsPage({ profile, canManage }: { profile: AccessProfile; c
                   Orientador líder: {profile.full_name}
                 </p>
               )}
+              <div className="login-labs-picker">
+                <span>Laboratórios do projeto</span>
+                <div className="lab-toggle-pills">
+                  {LABORATORIES.map((lab) => (
+                    <button
+                      key={lab.id}
+                      type="button"
+                      className={`lab-toggle-pill ${projectLabs.includes(lab.id) ? 'active' : ''}`}
+                      onClick={() => toggleProjectLab(lab.id)}
+                    >
+                      {lab.code}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <label>
                 Descrição dos trabalhos
                 <textarea name="description" placeholder="Objetivos, tecnologias utilizadas e atividades previstas..." maxLength={2000} rows={4} required />
@@ -492,9 +527,15 @@ export function ProjectsPage({ profile, canManage }: { profile: AccessProfile; c
                   <article className="project-card" key={project.id}>
                     <div className="project-card-top">
                       <span className="settings-icon"><FolderKanban size={18} /></span>
-                      <span className={`project-status ${status ?? 'none'}`}>
-                        {status === 'approved' ? 'Filiado' : status === 'pending' ? 'Aguardando aprovação' : status === 'rejected' ? 'Recusado' : 'Aberto'}
-                      </span>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                        {(project.labs && project.labs.length > 0 ? project.labs : ['lar']).map((labId) => {
+                          const lab = getLabInfo(labId)
+                          return <span key={labId} className="lab-badge" data-lab={lab.id}>{lab.code}</span>
+                        })}
+                        <span className={`project-status ${status ?? 'none'}`}>
+                          {status === 'approved' ? 'Filiado' : status === 'pending' ? 'Aguardando aprovação' : status === 'rejected' ? 'Recusado' : 'Aberto'}
+                        </span>
+                      </div>
                     </div>
                     <h3>{project.name}</h3>
                     <p>{project.description}</p>

@@ -2178,3 +2178,267 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* ==========================================================================
+   Multi-Lab Switcher, Lab Badges & Notifications Page
+   ========================================================================== */
+
+.lab-switcher {
+  padding: 0 6px 14px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.lab-switcher-label {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.7px;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+
+.lab-switcher-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.lab-switch-pill {
+  border: 1px solid var(--line);
+  background: var(--bg-surface-subtle);
+  color: var(--ink-secondary);
+  border-radius: 8px;
+  padding: 5px 10px;
+  font-size: 11.5px;
+  font-weight: 700;
+  transition: all 0.15s ease;
+}
+
+.lab-switch-pill:hover {
+  border-color: var(--accent-border);
+  color: var(--ink);
+}
+
+.lab-switch-pill.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.lab-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--accent-border);
+}
+
+.lab-badge[data-lab="lumen"] {
+  background: rgba(104, 66, 194, 0.12);
+  color: #6842c2;
+  border-color: rgba(104, 66, 194, 0.3);
+}
+
+.lab-badge[data-lab="lita"] {
+  background: rgba(15, 123, 85, 0.12);
+  color: #0f7b55;
+  border-color: rgba(15, 123, 85, 0.3);
+}
+
+.app-shell[data-theme="dark"] .lab-badge[data-lab="lumen"] {
+  background: rgba(165, 132, 247, 0.16);
+  color: #b79cf8;
+  border-color: rgba(165, 132, 247, 0.35);
+}
+
+.app-shell[data-theme="dark"] .lab-badge[data-lab="lita"] {
+  background: rgba(54, 196, 141, 0.15);
+  color: #4cd39e;
+  border-color: rgba(54, 196, 141, 0.35);
+}
+
+.login-labs-picker,
+.access-labs-assign {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.login-labs-picker span,
+.access-labs-assign small {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.lab-toggle-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.lab-toggle-pill {
+  border: 1px solid var(--line-strong);
+  background: var(--bg-surface);
+  color: var(--ink-secondary);
+  border-radius: 8px;
+  padding: 6px 11px;
+  font-size: 12px;
+  font-weight: 700;
+  transition: all 0.15s ease;
+}
+
+.lab-toggle-pill.mini {
+  padding: 2px 8px;
+  font-size: 10.5px;
+  border-radius: 6px;
+}
+
+.lab-toggle-pill.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.directory-labs-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 4px;
+}
+
+.lab-locked-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: var(--bg-surface-subtle);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+/* Notifications Page */
+.notifications-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.notifications-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.notifications-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.notification-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 15px 18px;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  border: 1px solid var(--line);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.notification-card.unread {
+  border-color: var(--accent-border);
+  background: color-mix(in srgb, var(--accent-soft) 38%, var(--bg-surface));
+}
+
+.notification-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.notification-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+
+.notification-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.notification-type-tag {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.notification-unread-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.notification-time {
+  font-size: 11.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.notification-body h4 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.notification-body p {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+}
+
+.notification-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.notifications-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+
+@media (max-width: 680px) {
+  .notification-card {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .notification-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}

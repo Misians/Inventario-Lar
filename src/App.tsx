@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { onAuthStateChanged, reload, sendEmailVerification, signOut } from 'firebase/auth'
-import { collection, doc, getDoc, getDocs, orderBy, query, runTransaction, setDoc, updateDoc, where } from 'firebase/firestore'
-import { AlertCircle, ArrowDownToLine, BarChart3, CalendarDays, Check, ClipboardList, Download, FileText, FolderKanban, LogOut, Mail, Menu, Moon, Package, Plus, Printer, Search, Settings, Settings2, ShieldCheck, Sun, UserRoundCheck, Users, X } from 'lucide-react'
+import { addDoc, arrayUnion, collection, doc, getDoc, getDocs, orderBy, query, runTransaction, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore'
+import { AlertCircle, ArrowDownToLine, BarChart3, Bell, CalendarDays, Check, ClipboardList, Download, FileText, FolderKanban, LogOut, Mail, Menu, Moon, Package, Plus, Printer, Search, Settings, Settings2, ShieldCheck, Sun, UserRoundCheck, Users, X } from 'lucide-react'
 import logoDarkText from './assets/logo-nome-transparent.png'
 import logoLightText from './assets/logo-nome-light.png'
 import { auth, db, isFirebaseConfigured } from './lib/firebase'
-import type { AccessProfile, Equipment, FilamentStock, Loan, Reservation, Role, Tab, UiPreferences } from './types'
+import { LABORATORIES, getItemLabId, getLabInfo, getUserLabs, hasLabAccess } from './lib/labs'
+import type { AccessProfile, ActiveWorkspace, AppNotification, Equipment, FilamentStock, LabId, Loan, Reservation, Role, Tab, UiPreferences } from './types'
 import { EquipmentTable } from './components/EquipmentTable'
 import { AccessRequests, AccessStatus, Login, Modal, Nav, PasswordChangeForm, SectionHeading, Stat } from './components/ui'
 import { getInitials } from './utils/format'
 import { HistoryPage } from './pages/HistoryPage'
+import { NotificationsPage } from './pages/NotificationsPage'
 import { PrinterPage } from './pages/PrinterPage'
 import { ReportsPage } from './pages/ReportsPage'
 import { ProjectsPage } from './pages/ProjectsPage'
@@ -102,6 +104,7 @@ function App() {
           full_name: request.full_name,
           email: request.email,
           account_role: request.account_role,
+          labs: getUserLabs(request),
           status: 'approved',
           created_at: request.created_at,
         }
@@ -131,6 +134,7 @@ function App() {
                 matricula: newProfile.matricula,
                 email: newProfile.email,
                 account_role: newProfile.account_role,
+                labs: newProfile.labs ?? ['lar'],
                 status: 'approved',
               })
             }
@@ -206,6 +210,9 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
   const [filamentStock, setFilamentStock] = useState<FilamentStock[]>([])
   const [teachers, setTeachers] = useState<AccessProfile[]>([])
   const [accessRequests, setAccessRequests] = useState<AccessProfile[]>([])
+  const [notifications, setNotifications] = useState<AppNotification[]>([])
+  const userLabs = useMemo(() => (role === 'administrador' ? LABORATORIES.map((lab) => lab.id) : getUserLabs(profile)), [profile, role])
+  const [activeLab, setActiveLab] = useState<ActiveWorkspace>(() => userLabs[0] ?? 'lar')
   const [tab, setTab] = useState<Tab>('overview')
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [search, setSearch] = useState('')
@@ -245,7 +252,7 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
       const reservationsQuery = role === 'aluno'
         ? query(collection(db, 'printer_reservations'), where('user_id', '==', profile.id), orderBy('reservation_date', 'asc'))
         : query(collection(db, 'printer_reservations'), orderBy('reservation_date', 'asc'))
-      const [equipmentSnapshot, loansSnapshot, reservationsSnapshot, filamentSnapshot, teachersSnapshot, requestsSnapshot] = await Promise.all([
+      const [equipmentSnapshot, loansSnapshot, reservationsSnapshot, filamentSnapshot, teachersSnapshot, requestsSnapshot, notificationsSnapshot] = await Promise.all([
         getDocs(query(collection(db, 'equipment'), orderBy('created_at', 'desc'))),
         getDocs(loansQuery),
         getDocs(reservationsQuery),
@@ -259,6 +266,9 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
             orderBy('created_at'),
           ))
           : Promise.resolve(null),
+        canManage
+          ? getDocs(query(collection(db, 'notifications'), orderBy('created_at', 'desc'))).catch(() => null)
+          : Promise.resolve(null),
       ])
       setEquipment(equipmentSnapshot.docs.map((item) => ({ ...item.data(), id: item.id }) as Equipment))
       setLoans(loansSnapshot.docs.map((item) => ({ ...item.data(), id: item.id }) as Loan))
@@ -266,6 +276,7 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
       setFilamentStock(filamentSnapshot.docs.map((item) => ({ ...item.data(), id: item.id }) as FilamentStock))
       setTeachers(teachersSnapshot.docs.map((item) => ({ ...item.data(), id: item.id }) as AccessProfile))
       setAccessRequests(requestsSnapshot?.docs.map((item) => ({ ...item.data(), id: item.id }) as AccessProfile) || [])
+      setNotifications(notificationsSnapshot?.docs.map((item) => ({ ...item.data(), id: item.id }) as AppNotification) || [])
       setError('')
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : 'Não foi possível carregar os dados.')
@@ -277,38 +288,63 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
     return () => window.clearTimeout(timer)
   }, [loadData])
 
+  const scopedEquipment = useMemo(
+    () => (activeLab === 'interlabs' ? equipment : equipment.filter((item) => getItemLabId(item.lab_id) === activeLab)),
+    [equipment, activeLab],
+  )
+  const scopedLoans = useMemo(
+    () => (activeLab === 'interlabs' ? loans : loans.filter((item) => getItemLabId(item.lab_id) === activeLab)),
+    [loans, activeLab],
+  )
+  const scopedReservations = useMemo(
+    () => (activeLab === 'interlabs' ? reservations : reservations.filter((item) => getItemLabId(item.lab_id) === activeLab)),
+    [reservations, activeLab],
+  )
+  const scopedFilamentStock = useMemo(
+    () => (activeLab === 'interlabs' ? filamentStock : filamentStock.filter((item) => getItemLabId(item.lab_id) === activeLab)),
+    [filamentStock, activeLab],
+  )
+  const scopedNotifications = useMemo(
+    () => (activeLab === 'interlabs' ? notifications : notifications.filter((item) => !item.lab_id || getItemLabId(item.lab_id) === activeLab)),
+    [notifications, activeLab],
+  )
+  const unreadNotificationsCount = useMemo(
+    () => scopedNotifications.filter((item) => !item.read_by?.includes(profile.id)).length,
+    [scopedNotifications, profile.id],
+  )
+
   const categories = useMemo(
-    () => Array.from(new Set(equipment.map((item) => item.category).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'pt-BR')),
-    [equipment],
+    () => Array.from(new Set(scopedEquipment.map((item) => item.category).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'pt-BR')),
+    [scopedEquipment],
   )
 
   const filtered = useMemo(
-    () => equipment.filter((item) => {
+    () => scopedEquipment.filter((item) => {
       const matchesCategory = categoryFilter === 'all' || item.category === categoryFilter
       const matchesText = `${item.name} ${item.code} ${item.category} ${item.location}`.toLowerCase().includes(search.toLowerCase())
       return matchesCategory && matchesText
     }),
-    [equipment, search, categoryFilter],
+    [scopedEquipment, search, categoryFilter],
   )
 
-  const available = equipment.reduce((sum, item) => sum + item.quantity_available, 0)
-  const borrowed = equipment.reduce((sum, item) => sum + item.quantity_total - item.quantity_available, 0)
+  const available = scopedEquipment.reduce((sum, item) => sum + item.quantity_available, 0)
+  const borrowed = scopedEquipment.reduce((sum, item) => sum + item.quantity_total - item.quantity_available, 0)
   const totalUnits = available + borrowed
   const availabilityPct = totalUnits > 0 ? Math.round((available / totalUnits) * 100) : 100
-  const overdue = loans.filter((loan) => !loan.returned_at && new Date(loan.expected_return_at) < new Date()).length
-  const pendingReservationsCount = reservations.filter((item) => item.status === 'pending').length
+  const overdue = scopedLoans.filter((loan) => !loan.returned_at && new Date(loan.expected_return_at) < new Date()).length
+  const pendingReservationsCount = scopedReservations.filter((item) => item.status === 'pending').length
 
   const activeLoansList = useMemo(
-    () => loans
+    () => scopedLoans
       .filter((loan) => !loan.returned_at)
       .slice()
       .sort((a, b) => new Date(a.expected_return_at).getTime() - new Date(b.expected_return_at).getTime()),
-    [loans],
+    [scopedLoans],
   )
 
   const categoryBreakdown = useMemo(() => {
     const counts = new Map<string, { total: number; available: number }>()
-    for (const item of equipment) {
+    for (const item of scopedEquipment) {
       const cat = item.category || 'Outros'
       const prev = counts.get(cat) ?? { total: 0, available: 0 }
       counts.set(cat, {
@@ -320,16 +356,16 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
       .map(([name, data]) => ({ name, ...data }))
       .sort((a, b) => b.total - a.total)
       .slice(0, 5)
-  }, [equipment])
+  }, [scopedEquipment])
 
   const totalFilamentGrams = useMemo(
-    () => filamentStock.reduce((sum, item) => sum + item.quantity_grams, 0),
-    [filamentStock],
+    () => scopedFilamentStock.reduce((sum, item) => sum + item.quantity_grams, 0),
+    [scopedFilamentStock],
   )
 
   const overviewEquipment = useMemo(
-    () => (overviewCategory === 'all' ? equipment : equipment.filter((item) => item.category === overviewCategory)).slice(0, 6),
-    [equipment, overviewCategory],
+    () => (overviewCategory === 'all' ? scopedEquipment : scopedEquipment.filter((item) => item.category === overviewCategory)).slice(0, 6),
+    [scopedEquipment, overviewCategory],
   )
 
   const formatDate = (value?: string | null) => value
@@ -337,9 +373,18 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
     : '—'
 
   const closeModal = () => { setModal(null); setSelected(null); setReservationFilamentId(''); setFinishFilamentSpool(false) }
-  const openLoan = (item: Equipment) => { setSelected(item); setModal('loan') }
+  const openLoan = (item: Equipment) => {
+    if (!hasLabAccess(profile, item.lab_id)) {
+      const lab = getLabInfo(item.lab_id)
+      setError(`Este equipamento pertence ao ${lab.code}. Apenas membros desse laboratório podem retirá-lo.`)
+      return
+    }
+    setSelected(item)
+    setModal('loan')
+  }
+  const canBorrowEquipment = (item: Equipment) => hasLabAccess(profile, item.lab_id)
   const activeLoan = (item: Equipment) => loans.some((loan) => loan.equipment_id === item.id && !loan.returned_at)
-  const selectedReservationFilament = filamentStock.find((item) => item.id === reservationFilamentId)
+  const selectedReservationFilament = scopedFilamentStock.find((item) => item.id === reservationFilamentId)
 
   const updatePreferences = (next: UiPreferences) => {
     try {
@@ -364,11 +409,13 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
     const code = String(form.get('code')).trim()
     if (!/^[a-z0-9._-]{1,100}$/i.test(code)) return setError('O código deve conter apenas letras, números, ponto, hífen ou sublinhado.')
     const quantity = Number(form.get('quantity_total'))
+    const labId = String(form.get('lab_id') || (activeLab === 'interlabs' ? 'lar' : activeLab)) as LabId
     const ref = doc(db, 'equipment', code.toLowerCase())
     try {
       await runTransaction(db, async (transaction) => {
         if ((await transaction.get(ref)).exists()) throw new Error('Já existe um equipamento com esse código.')
         transaction.set(ref, {
+          lab_id: labId,
           name: String(form.get('name')).trim(),
           code,
           category: String(form.get('category')).trim(),
@@ -390,9 +437,14 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
   const createLoan = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (!db || !selected) return
+    if (!hasLabAccess(profile, selected.lab_id)) {
+      const lab = getLabInfo(selected.lab_id)
+      return setError(`Apenas integrantes do laboratório ${lab.code} podem retirar este equipamento.`)
+    }
     const form = new FormData(event.currentTarget)
     const quantity = Number(form.get('quantity'))
     const expectedReturnAt = new Date(`${form.get('expected_return_at')}T23:59:00`).toISOString()
+    const itemLabId = getItemLabId(selected.lab_id)
     const equipmentRef = doc(db, 'equipment', selected.id)
     const loanRef = doc(collection(db, 'loans'))
     try {
@@ -410,6 +462,7 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
         })
         transaction.set(loanRef, {
           id: loanRef.id,
+          lab_id: itemLabId,
           equipment_id: selected.id,
           borrower_id: profile.id,
           person_name: profile.full_name,
@@ -419,6 +472,23 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
           quantity,
         })
       })
+      try {
+        await addDoc(collection(db, 'notifications'), {
+          type: 'loan_created',
+          lab_id: itemLabId,
+          title: `${profile.full_name} retirou ${selected.name}`,
+          message: `${quantity} un. (${selected.code}) · devolução prevista até ${formatDate(expectedReturnAt)}.`,
+          actor_uid: profile.id,
+          actor_name: profile.full_name,
+          actor_email: profile.email,
+          target_uid: null,
+          target_tab: 'history',
+          read_by: [],
+          created_at: new Date().toISOString(),
+        })
+      } catch {
+        // Notification write is best-effort
+      }
       setNotice('Retirada registrada com sucesso.')
       await loadData()
       closeModal()
@@ -514,6 +584,10 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
     }
     if (!filament && finishSpool) return setError('Selecione uma bobina para informar que ela será totalmente consumida.')
     const ref = doc(collection(firestore, 'printer_reservations'))
+    const reservationLabId: LabId = activeLab === 'interlabs' ? (userLabs[0] ?? 'lar') : activeLab
+    const reservationDate = String(form.get('reservation_date'))
+    const startTime = String(form.get('start_time'))
+    const endTime = String(form.get('end_time'))
     try {
       await runTransaction(firestore, async (transaction) => {
         const stockRef = filament ? doc(firestore, 'filament_stock', filament.id) : null
@@ -525,15 +599,16 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
         const stockData = stockSnapshot?.data()
         transaction.set(ref, {
           id: ref.id,
+          lab_id: reservationLabId,
           user_id: profile.id,
           student_name: profile.full_name,
           student_email: profile.email,
           teacher_id: teacher.id,
           teacher_name: teacher.full_name,
           teacher_email: teacher.email,
-          reservation_date: String(form.get('reservation_date')),
-          start_time: String(form.get('start_time')),
-          end_time: String(form.get('end_time')),
+          reservation_date: reservationDate,
+          start_time: startTime,
+          end_time: endTime,
           purpose: String(form.get('purpose')).trim(),
           filament_stock_id: filament?.id ?? null,
           filament_type: stockData?.filament_type ?? null,
@@ -546,6 +621,23 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
           created_at: new Date().toISOString(),
         })
       })
+      try {
+        await addDoc(collection(firestore, 'notifications'), {
+          type: 'printer_reservation',
+          lab_id: reservationLabId,
+          title: `${profile.full_name} solicitou a Impressora 3D`,
+          message: `Data: ${reservationDate} (${startTime}–${endTime}) · Orientador: ${teacher.full_name}.`,
+          actor_uid: profile.id,
+          actor_name: profile.full_name,
+          actor_email: profile.email,
+          target_uid: teacher.id,
+          target_tab: 'printer',
+          read_by: [],
+          created_at: new Date().toISOString(),
+        })
+      } catch {
+        // Notification write is best-effort
+      }
       setNotice('Reserva registrada. O estoque só será descontado quando o professor aprovar.')
       await loadData()
       closeModal()
@@ -562,8 +654,10 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
     const quantity = Number(form.get('quantity_grams'))
     if (!Number.isSafeInteger(quantity) || quantity < 0) return setError('Informe uma quantidade inteira de gramas igual ou maior que zero.')
     const stockRef = doc(collection(db, 'filament_stock'))
+    const stockLabId: LabId = activeLab === 'interlabs' ? 'lar' : activeLab
     try {
       await setDoc(stockRef, {
+        lab_id: stockLabId,
         filament_type: String(form.get('filament_type')).trim(),
         color: String(form.get('color')).trim(),
         brand: String(form.get('brand')).trim(),
@@ -596,10 +690,11 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
     }
   }
 
-  const reviewAccessRequest = async (request: AccessProfile, approve: boolean) => {
+  const reviewAccessRequest = async (request: AccessProfile, approve: boolean, assignedLabs: LabId[]) => {
     if (!db || !canManage) return
     const requestRef = doc(db, 'access_requests', request.id)
     const matriculaRef = doc(db, 'matriculas', request.matricula)
+    const finalLabs = assignedLabs.length > 0 ? assignedLabs : ['lar']
     try {
       await runTransaction(db, async (transaction) => {
         const currentRequest = await transaction.get(requestRef)
@@ -613,27 +708,68 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
         }
         transaction.update(requestRef, {
           status: approve ? 'approved' : 'rejected',
+          labs: finalLabs,
           reviewed_by: profile.id,
           reviewed_at: new Date().toISOString(),
         })
       })
-      setNotice(`${request.account_role === 'aluno' ? 'Aluno' : 'Professor'} ${approve ? 'aprovado' : 'recusado'}.`)
+      setNotice(`${request.account_role === 'aluno' ? 'Aluno' : 'Professor'} ${approve ? `aprovado (${finalLabs.map((id) => id.toUpperCase()).join(', ')})` : 'recusado'}.`)
       await loadData()
     } catch (reviewError) {
       setError(reviewError instanceof Error ? reviewError.message : 'Não foi possível analisar a solicitação.')
     }
   }
 
+  const markNotificationRead = async (notification: AppNotification) => {
+    if (!db) return
+    try {
+      await updateDoc(doc(db, 'notifications', notification.id), {
+        read_by: arrayUnion(profile.id),
+      })
+      setNotifications((prev) => prev.map((item) => (
+        item.id === notification.id
+          ? { ...item, read_by: [...(item.read_by ?? []), profile.id] }
+          : item
+      )))
+    } catch (readError) {
+      setError(readError instanceof Error ? readError.message : 'Não foi possível atualizar a notificação.')
+    }
+  }
+
+  const markAllNotificationsRead = async () => {
+    const firestore = db
+    if (!firestore) return
+    const unread = scopedNotifications.filter((item) => !item.read_by?.includes(profile.id))
+    if (unread.length === 0) return
+    try {
+      const batch = writeBatch(firestore)
+      unread.forEach((item) => {
+        batch.update(doc(firestore, 'notifications', item.id), { read_by: arrayUnion(profile.id) })
+      })
+      await batch.commit()
+      setNotifications((prev) => prev.map((item) => (
+        unread.some((u) => u.id === item.id)
+          ? { ...item, read_by: [...(item.read_by ?? []), profile.id] }
+          : item
+      )))
+    } catch (readError) {
+      setError(readError instanceof Error ? readError.message : 'Não foi possível marcar as notificações como lidas.')
+    }
+  }
+
+  const activeLabInfo = activeLab === 'interlabs' ? { code: 'Interlabs', name: 'Todos os laboratórios' } : getLabInfo(activeLab)
+
   const titles: Record<Tab, { title: string; subtitle: string }> = {
-    overview: { title: 'Visão geral', subtitle: 'Resumo em tempo real dos equipamentos, empréstimos e atividades do LAR.' },
-    equipment: { title: 'Equipamentos', subtitle: 'Consulte o catálogo completo, localização em bancada e registre movimentações.' },
+    overview: { title: 'Visão geral', subtitle: `Resumo em tempo real de equipamentos, empréstimos e atividades (${activeLabInfo.code}).` },
+    equipment: { title: 'Equipamentos', subtitle: 'Consulte o catálogo, laboratório responsável e registre movimentações.' },
     history: { title: 'Histórico de movimentações', subtitle: 'Rastreabilidade completa de retiradas, previsões e devoluções.' },
     printer: { title: 'Impressora 3D', subtitle: 'Agendamento supervisionado e gestão de saldo das bobinas de filamento.' },
     reports: { title: 'Relatórios e gráficos', subtitle: 'Indicadores consolidados e exportação de dados em CSV ou PDF.' },
-    access: { title: 'Solicitações de acesso', subtitle: 'Aprove ou recuse novos cadastros institucionais pendentes.' },
+    access: { title: 'Solicitações de acesso', subtitle: 'Defina os laboratórios de cada integrante e aprove cadastros pendentes.' },
+    notifications: { title: 'Notificações', subtitle: 'Alertas de retiradas, reservas da impressora 3D e novos cadastros.' },
     settings: { title: 'Configurações', subtitle: 'Personalize aparência, densidade visual e credenciais da sua conta.' },
-    users: { title: 'Comunidade LAR', subtitle: 'Diretório de alunos, professores e administradores aprovados.' },
-    projects: { title: 'Projetos', subtitle: 'Frentes de pesquisa, líderes, membros filiados e documentação técnica.' },
+    users: { title: 'Comunidade dos Labs', subtitle: 'Diretório de alunos, professores e administradores aprovados por laboratório.' },
+    projects: { title: 'Projetos', subtitle: 'Frentes de pesquisa por laboratório, líderes, membros filiados e documentação.' },
   }
 
   const roleLabel = role === 'administrador' ? 'Administrador' : role === 'professor' ? 'Professor' : 'Aluno'
@@ -671,6 +807,37 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
           </button>
         </div>
 
+        <div className="lab-switcher" role="group" aria-label="Selecionar laboratório">
+          <span className="lab-switcher-label">Laboratório ativo</span>
+          <div className="lab-switcher-pills">
+            {userLabs.map((labId) => {
+              const lab = getLabInfo(labId)
+              return (
+                <button
+                  key={lab.id}
+                  type="button"
+                  className={`lab-switch-pill ${activeLab === lab.id ? 'active' : ''}`}
+                  data-lab={lab.id}
+                  onClick={() => setActiveLab(lab.id)}
+                  title={lab.name}
+                >
+                  {lab.code}
+                </button>
+              )
+            })}
+            {(userLabs.length > 1 || role === 'administrador') && (
+              <button
+                type="button"
+                className={`lab-switch-pill ${activeLab === 'interlabs' ? 'active' : ''}`}
+                onClick={() => setActiveLab('interlabs')}
+                title="Visão consolidada de todos os seus laboratórios"
+              >
+                Todos
+              </button>
+            )}
+          </div>
+        </div>
+
         <nav>
           <span className="nav-section-label">Operação</span>
           <Nav active={tab === 'overview'} click={() => selectTab('overview')} icon={<ClipboardList size={18} />}>Visão geral</Nav>
@@ -683,9 +850,14 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
           <Nav active={tab === 'users'} click={() => selectTab('users')} icon={<Users size={18} />}>Usuários</Nav>
           <Nav active={tab === 'reports'} click={() => selectTab('reports')} icon={<BarChart3 size={18} />}>Relatórios</Nav>
           {canManage && (
-            <Nav active={tab === 'access'} click={() => selectTab('access')} icon={<UserRoundCheck size={18} />} badge={accessRequests.length}>
-              Aprovar acessos
-            </Nav>
+            <>
+              <Nav active={tab === 'notifications'} click={() => selectTab('notifications')} icon={<Bell size={18} />} badge={unreadNotificationsCount} badgeTone="warning">
+                Notificações
+              </Nav>
+              <Nav active={tab === 'access'} click={() => selectTab('access')} icon={<UserRoundCheck size={18} />} badge={accessRequests.length}>
+                Aprovar acessos
+              </Nav>
+            </>
           )}
 
           <span className="nav-section-label">Preferências</span>
@@ -709,7 +881,7 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
         <header className="workspace-header">
           <div className="workspace-header-left">
             <div className="workspace-breadcrumb">
-              <span>LAR</span>
+              <span>{activeLabInfo.code}</span>
               <span>/</span>
               <strong>{titles[tab].title}</strong>
             </div>
@@ -923,7 +1095,7 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
                   className={`filter-pill ${overviewCategory === 'all' ? 'active' : ''}`}
                   onClick={() => setOverviewCategory('all')}
                 >
-                  Recentes ({equipment.length})
+                  Recentes ({scopedEquipment.length})
                 </button>
                 {categories.slice(0, 5).map((cat) => (
                   <button
@@ -937,7 +1109,7 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
                 ))}
               </div>
             )}
-            <EquipmentTable items={overviewEquipment} canMove onReturn={returnEquipment} onLoan={openLoan} hasActiveLoan={activeLoan} />
+            <EquipmentTable items={overviewEquipment} canMove canBorrowItem={canBorrowEquipment} onReturn={returnEquipment} onLoan={openLoan} hasActiveLoan={activeLoan} />
           </>
         )}
 
@@ -951,7 +1123,7 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
               {categories.length > 0 && (
                 <div className="filter-pills">
                   <button type="button" className={`filter-pill ${categoryFilter === 'all' ? 'active' : ''}`} onClick={() => setCategoryFilter('all')}>
-                    Todas ({equipment.length})
+                    Todas ({scopedEquipment.length})
                   </button>
                   {categories.map((cat) => (
                     <button key={cat} type="button" className={`filter-pill ${categoryFilter === cat ? 'active' : ''}`} onClick={() => setCategoryFilter(cat)}>
@@ -961,16 +1133,16 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
                 </div>
               )}
             </div>
-            <EquipmentTable items={filtered} canMove onReturn={returnEquipment} onLoan={openLoan} hasActiveLoan={activeLoan} />
+            <EquipmentTable items={filtered} canMove canBorrowItem={canBorrowEquipment} onReturn={returnEquipment} onLoan={openLoan} hasActiveLoan={activeLoan} />
           </>
         )}
 
-        {tab === 'history' && <HistoryPage loans={loans} equipment={equipment} formatDate={formatDate} />}
+        {tab === 'history' && <HistoryPage loans={scopedLoans} equipment={scopedEquipment} formatDate={formatDate} />}
 
         {tab === 'printer' && (
           <PrinterPage
-            reservations={reservations}
-            filamentStock={filamentStock}
+            reservations={scopedReservations}
+            filamentStock={scopedFilamentStock}
             role={role}
             formatDate={formatDate}
             onDecide={decideReservation}
@@ -979,10 +1151,19 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
           />
         )}
 
-        {tab === 'reports' && <ReportsPage equipment={equipment} loans={loans} reservations={reservations} formatDate={formatDate} />}
+        {tab === 'reports' && <ReportsPage equipment={scopedEquipment} loans={scopedLoans} reservations={scopedReservations} formatDate={formatDate} />}
+        {tab === 'notifications' && canManage && (
+          <NotificationsPage
+            notifications={scopedNotifications}
+            currentUid={profile.id}
+            onMarkRead={(notification) => { void markNotificationRead(notification) }}
+            onMarkAllRead={() => { void markAllNotificationsRead() }}
+            onNavigate={(target) => selectTab(target)}
+          />
+        )}
         {tab === 'access' && canManage && <AccessRequests requests={accessRequests} onReview={reviewAccessRequest} />}
-        {tab === 'users' && <UsersPage />}
-        {tab === 'projects' && <ProjectsPage profile={profile} canManage={canManage} />}
+        {tab === 'users' && <UsersPage canManage={canManage} />}
+        {tab === 'projects' && <ProjectsPage profile={profile} canManage={canManage} activeLab={activeLab} />}
 
         {tab === 'settings' && (
           <div className="settings-grid">
@@ -1090,6 +1271,14 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
       {modal === 'equipment' && canManage && (
         <Modal title="Cadastrar equipamento" onClose={closeModal}>
           <form onSubmit={addEquipment}>
+            <label>
+              Laboratório proprietário
+              <select name="lab_id" defaultValue={activeLab === 'interlabs' ? (userLabs[0] ?? 'lar') : activeLab} required>
+                {LABORATORIES.map((lab) => (
+                  <option key={lab.id} value={lab.id}>{lab.code} — {lab.name}</option>
+                ))}
+              </select>
+            </label>
             <label>Nome do equipamento<input name="name" placeholder="Ex.: Kit Arduino Uno R3" maxLength={150} required /></label>
             <div className="modal-row-2">
               <label>Código único<input name="code" placeholder="Ex.: ARD-001" maxLength={100} required /></label>

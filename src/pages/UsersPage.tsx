@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import { collection, getDocs, orderBy, query, where } from 'firebase/firestore'
+import { collection, doc, getDocs, orderBy, query, updateDoc, where } from 'firebase/firestore'
 import { FileText, Search, Users } from 'lucide-react'
 import { db } from '../lib/firebase'
-import type { ProjectMember, PublicProfile } from '../types'
+import { LABORATORIES, getUserLabs } from '../lib/labs'
+import type { LabId, ProjectMember, PublicProfile } from '../types'
 import { Empty } from '../components/ui'
 import { getInitials } from '../utils/format'
 import { exportUsersPdf, type UserReportField } from '../utils/reports'
@@ -13,7 +14,7 @@ const roleName = (role: PublicProfile['account_role']) => role === 'administrado
   ? 'Administrador'
   : role === 'professor' ? 'Professor' : 'Aluno'
 
-export function UsersPage() {
+export function UsersPage({ canManage = false }: { canManage?: boolean }) {
   const [users, setUsers] = useState<DirectoryEntry[]>([])
   const [search, setSearch] = useState('')
   const [roleFilter, setRoleFilter] = useState<'todos' | PublicProfile['account_role']>('todos')
@@ -93,6 +94,24 @@ export function UsersPage() {
     }
   }
 
+  const toggleUserLab = async (user: DirectoryEntry, labId: LabId) => {
+    if (!db || !canManage) return
+    const current = getUserLabs(user)
+    const next = current.includes(labId)
+      ? (current.length > 1 ? current.filter((item) => item !== labId) : current)
+      : [...current, labId]
+    if (next.length === current.length && next.every((item, idx) => item === current[idx])) return
+    try {
+      await Promise.all([
+        updateDoc(doc(db, 'profiles', user.id), { labs: next }),
+        updateDoc(doc(db, 'public_profiles', user.id), { labs: next }),
+      ])
+      setUsers((prev) => prev.map((entry) => (entry.id === user.id ? { ...entry, labs: next } : entry)))
+    } catch (updateError) {
+      setError(updateError instanceof Error ? updateError.message : 'Não foi possível atualizar os laboratórios do integrante.')
+    }
+  }
+
   return (
     <section className="directory-page">
       <div className="directory-intro">
@@ -168,7 +187,31 @@ export function UsersPage() {
               <div className="directory-row" key={user.id}>
                 <div className="directory-user-cell">
                   <span className="avatar">{getInitials(user.full_name)}</span>
-                  <strong>{user.full_name}</strong>
+                  <div>
+                    <strong>{user.full_name}</strong>
+                    <div className="directory-labs-row">
+                      {canManage ? (
+                        LABORATORIES.map((lab) => {
+                          const active = getUserLabs(user).includes(lab.id)
+                          return (
+                            <button
+                              key={lab.id}
+                              type="button"
+                              className={`lab-toggle-pill mini ${active ? 'active' : ''}`}
+                              onClick={() => { void toggleUserLab(user, lab.id) }}
+                              title={`Alternar acesso ao ${lab.code}`}
+                            >
+                              {lab.code}
+                            </button>
+                          )
+                        })
+                      ) : (
+                        getUserLabs(user).map((labId) => (
+                          <span key={labId} className="lab-badge" data-lab={labId}>{labId.toUpperCase()}</span>
+                        ))
+                      )}
+                    </div>
+                  </div>
                 </div>
                 <span><code className="code-tag">{user.matricula}</code></span>
                 <span><span className={`directory-role ${user.account_role}`}>{roleName(user.account_role)}</span></span>

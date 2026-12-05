@@ -1,16 +1,19 @@
-import { ArrowDownToLine, ArrowUpFromLine, MapPin, Package } from 'lucide-react'
+import { ArrowDownToLine, ArrowUpFromLine, Lock, MapPin, Package } from 'lucide-react'
 import type { Equipment } from '../types'
+import { getLabInfo } from '../lib/labs'
 import { Empty } from './ui'
 
 export function EquipmentTable({
   items,
   canMove,
+  canBorrowItem,
   hasActiveLoan,
   onReturn,
   onLoan,
 }: {
   items: Equipment[]
   canMove: boolean
+  canBorrowItem?: (item: Equipment) => boolean
   hasActiveLoan: (item: Equipment) => boolean
   onReturn: (item: Equipment) => void
   onLoan: (item: Equipment) => void
@@ -28,6 +31,8 @@ export function EquipmentTable({
         items.map((item) => {
           const ratio = item.quantity_total > 0 ? Math.round((item.quantity_available / item.quantity_total) * 100) : 0
           const meterTone = item.quantity_available === 0 ? 'empty' : ratio <= 35 ? 'low' : ''
+          const lab = getLabInfo(item.lab_id)
+          const allowedToBorrow = canBorrowItem ? canBorrowItem(item) : true
           return (
             <div className="table-row" key={item.id}>
               <div className="equipment-name">
@@ -35,6 +40,7 @@ export function EquipmentTable({
                 <div>
                   <strong>{item.name}</strong>
                   <small>
+                    <span className="lab-badge" data-lab={lab.id}>{lab.code}</span>
                     <span className="code-tag">{item.code}</span>
                     <span><MapPin size={11} style={{ verticalAlign: '-1px', marginRight: 3 }} />{item.location}</span>
                   </small>
@@ -62,9 +68,15 @@ export function EquipmentTable({
                     <ArrowUpFromLine size={13} /> Devolver
                   </button>
                 ) : canMove && item.quantity_available ? (
-                  <button className="action-button" onClick={() => onLoan(item)}>
-                    <ArrowDownToLine size={13} /> Retirar
-                  </button>
+                  allowedToBorrow ? (
+                    <button className="action-button" onClick={() => onLoan(item)}>
+                      <ArrowDownToLine size={13} /> Retirar
+                    </button>
+                  ) : (
+                    <span className="lab-locked-hint" title={`Exclusivo para membros do ${lab.code}`}>
+                      <Lock size={12} /> Só {lab.code}
+                    </span>
+                  )
                 ) : null}
               </div>
             </div>

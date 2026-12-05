@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { AlertCircle, BarChart3, Check, Clock3, Cpu, Eye, EyeOff, FolderKanban, Mail, Package, Printer, ShieldAlert, Sparkles, X } from 'lucide-react'
 import { createUserWithEmailAndPassword, deleteUser, sendEmailVerification, sendPasswordResetEmail, signInWithEmailAndPassword, updatePassword } from 'firebase/auth'
-import { collection, doc, runTransaction } from 'firebase/firestore'
+import { addDoc, collection, doc, runTransaction } from 'firebase/firestore'
 import logoWordmark from '../assets/logo-nome-transparent.png'
 import logoMascotLight from '../assets/logo-completa-light.png'
 import labPhoto from '../assets/lab-thumb.webp'
 import { auth, db, isFirebaseConfigured } from '../lib/firebase'
-import type { AccessProfile } from '../types'
+import { LABORATORIES, getUserLabs } from '../lib/labs'
+import type { AccessProfile, LabId } from '../types'
 import { getInitials } from '../utils/format'
 
 export function Login() {
@@ -16,11 +17,20 @@ export function Login() {
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
   const [requestedRole, setRequestedRole] = useState<'aluno' | 'professor'>('aluno')
+  const [requestedLabs, setRequestedLabs] = useState<LabId[]>(['lar'])
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [message, setMessage] = useState('')
   const [messageKind, setMessageKind] = useState<'error' | 'info'>('error')
   const [submitting, setSubmitting] = useState(false)
+
+  const toggleRequestedLab = (labId: LabId) => {
+    setRequestedLabs((prev) => (
+      prev.includes(labId)
+        ? (prev.length > 1 ? prev.filter((item) => item !== labId) : prev)
+        : [...prev, labId]
+    ))
+  }
 
   const setRoleFromSelect = (value: string) => {
     if (value === 'aluno' || value === 'professor') setRequestedRole(value)
@@ -63,11 +73,29 @@ export function Login() {
             full_name: fullName.trim(),
             email: newUser.email,
             account_role: requestedRole,
+            labs: requestedLabs,
             status: 'pending',
             created_at: new Date().toISOString(),
           })
         })
         requestCreated = true
+        try {
+          await addDoc(collection(db, 'notifications'), {
+            type: 'access_request',
+            lab_id: requestedLabs[0] ?? 'lar',
+            title: `Novo pedido de cadastro (${requestedRole === 'professor' ? 'Professor' : 'Aluno'})`,
+            message: `${fullName.trim()} (${newUser.email}) solicitou acesso aos laboratórios: ${requestedLabs.map((id) => id.toUpperCase()).join(', ')}.`,
+            actor_uid: newUser.uid,
+            actor_name: fullName.trim(),
+            actor_email: newUser.email,
+            target_uid: null,
+            target_tab: 'access',
+            read_by: [],
+            created_at: new Date().toISOString(),
+          })
+        } catch {
+          // Notification write is best-effort during signup
+        }
         await sendEmailVerification(newUser)
         setMessageKind('info')
         setMessage('Solicitação criada. Confirme seu e-mail e aguarde a aprovação do acesso.')
@@ -202,6 +230,24 @@ export function Login() {
                     </select>
                   </label>
                 </div>
+                <div className="login-labs-picker">
+                  <span>Laboratórios solicitados</span>
+                  <div className="lab-toggle-pills">
+                    {LABORATORIES.map((lab) => {
+                      const active = requestedLabs.includes(lab.id)
+                      return (
+                        <button
+                          key={lab.id}
+                          type="button"
+                          className={`lab-toggle-pill ${active ? 'active' : ''}`}
+                          onClick={() => toggleRequestedLab(lab.id)}
+                        >
+                          {lab.code}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
               </>
             )}
 
@@ -307,26 +353,67 @@ export function PasswordChangeForm({ onClose }: { onClose: () => void }) {
   )
 }
 
-export function AccessRequests({ requests, onReview }: { requests: AccessProfile[]; onReview: (request: AccessProfile, approve: boolean) => void }) {
+export function AccessRequests({
+  requests,
+  onReview,
+}: {
+  requests: AccessProfile[]
+  onReview: (request: AccessProfile, approve: boolean, labs: LabId[]) => void
+}) {
+  const [selectedLabsByReq, setSelectedLabsByReq] = useState<Record<string, LabId[]>>({})
+
+  const getLabsForRequest = (request: AccessProfile): LabId[] => (
+    selectedLabsByReq[request.id] ?? getUserLabs(request)
+  )
+
+  const toggleLab = (request: AccessProfile, labId: LabId) => {
+    const current = getLabsForRequest(request)
+    const next = current.includes(labId)
+      ? (current.length > 1 ? current.filter((item) => item !== labId) : current)
+      : [...current, labId]
+    setSelectedLabsByReq((prev) => ({ ...prev, [request.id]: next }))
+  }
+
   return (
     <div className="reservation-list">
-      {requests.length ? requests.map((request) => (
-        <div className="reservation-card" key={request.id}>
-          <div className="avatar">{getInitials(request.full_name)}</div>
-          <div className="reservation-info">
-            <strong>{request.full_name}</strong>
-            <div className="reservation-meta">
-              <span>{request.account_role === 'professor' ? 'Professor' : 'Aluno'} · matrícula <code className="code-tag">{request.matricula}</code></span>
-              <span>{request.email} · {new Intl.DateTimeFormat('pt-BR', { dateStyle: 'medium' }).format(new Date(request.created_at))}</span>
+      {requests.length ? requests.map((request) => {
+        const chosenLabs = getLabsForRequest(request)
+        return (
+          <div className="reservation-card" key={request.id}>
+            <div className="avatar">{getInitials(request.full_name)}</div>
+            <div className="reservation-info">
+              <strong>{request.full_name}</strong>
+              <div className="reservation-meta">
+                <span>{request.account_role === 'professor' ? 'Professor' : 'Aluno'} · matrícula <code className="code-tag">{request.matricula}</code></span>
+                <span>{request.email} · {new Intl.DateTimeFormat('pt-BR', { dateStyle: 'medium' }).format(new Date(request.created_at))}</span>
+              </div>
+              <div className="access-labs-assign">
+                <small>Definir laboratórios:</small>
+                <div className="lab-toggle-pills">
+                  {LABORATORIES.map((lab) => {
+                    const active = chosenLabs.includes(lab.id)
+                    return (
+                      <button
+                        key={lab.id}
+                        type="button"
+                        className={`lab-toggle-pill ${active ? 'active' : ''}`}
+                        onClick={() => toggleLab(request, lab.id)}
+                      >
+                        {lab.code}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            </div>
+            <span className="pill reservation-pending">Pendente</span>
+            <div className="reservation-actions">
+              <button className="approve-button" onClick={() => onReview(request, true, chosenLabs)}><Check size={15} /> Aprovar</button>
+              <button className="reject-button" onClick={() => onReview(request, false, chosenLabs)}><X size={15} /> Recusar</button>
             </div>
           </div>
-          <span className="pill reservation-pending">Pendente</span>
-          <div className="reservation-actions">
-            <button className="approve-button" onClick={() => onReview(request, true)}><Check size={15} /> Aprovar</button>
-            <button className="reject-button" onClick={() => onReview(request, false)}><X size={15} /> Recusar</button>
-          </div>
-        </div>
-      )) : <Empty text="Nenhuma solicitação de acesso pendente no momento." />}
+        )
+      }) : <Empty text="Nenhuma solicitação de acesso pendente no momento." />}
     </div>
   )
 }
