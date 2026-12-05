@@ -522,7 +522,7 @@ export function ProjectsPage({ profile, canManage, activeLab = 'interlabs', labo
               </div>
               <label className="reservation-finish-spool">
                 <input type="checkbox" checked={showInShowcase} onChange={(event) => setShowInShowcase(event.target.checked)} />
-                Destacar na vitrine pública de projetos relevantes do laboratório
+                Deixar projeto aberto para colaboração na Rede de Laboratórios
               </label>
               <label>
                 Descrição dos trabalhos
@@ -552,7 +552,7 @@ export function ProjectsPage({ profile, canManage, activeLab = 'interlabs', labo
                           return <span key={labId} className="lab-badge" data-lab={lab.id}>{lab.code}</span>
                         })}
                         {project.show_in_showcase && (
-                          <span className="project-status approved">Vitrine</span>
+                          <span className="project-status approved">Aberto p/ colaboração</span>
                         )}
                         <span className={`project-status ${status ?? 'none'}`}>
                           {status === 'approved' ? 'Filiado' : status === 'pending' ? 'Aguardando aprovação' : status === 'rejected' ? 'Recusado' : 'Aberto'}
@@ -578,7 +578,7 @@ export function ProjectsPage({ profile, canManage, activeLab = 'interlabs', labo
                         <>
                           <button className="text-button" onClick={() => { void loadProjectDetails(project) }}>Gerenciar projeto →</button>
                           <button className="secondary-button compact-btn" onClick={() => { void toggleShowcase(project) }}>
-                            {project.show_in_showcase ? 'Ocultar da vitrine' : 'Mostrar na vitrine'}
+                            {project.show_in_showcase ? 'Fechar colaboração' : 'Abrir p/ colaboração'}
                           </button>
                           <button className="reject-button" onClick={() => { void deleteProject(project) }}>Excluir</button>
                         </>

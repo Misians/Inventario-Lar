@@ -317,7 +317,7 @@ export function NetworkPage({
                 {labShowcase.length > 0 && (
                   <div className="network-showcase">
                     <span className="network-showcase-title">
-                      <FolderKanban size={13} /> Projetos relevantes
+                      <FolderKanban size={13} /> Projetos abertos para colaboração
                     </span>
                     <ul>
                       {labShowcase.slice(0, 3).map((proj) => (

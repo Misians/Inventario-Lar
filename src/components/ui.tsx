@@ -6,7 +6,7 @@ import { collection, doc, runTransaction } from 'firebase/firestore'
 import logoWordmark from '../assets/logo-nome-transparent.png'
 import logoMascotLight from '../assets/logo-completa-light.png'
 import labPhoto from '../assets/lab-thumb.webp'
-import { auth, db, isFirebaseConfigured, isRecaptchaConfigured } from '../lib/firebase'
+import { auth, db, isFirebaseConfigured, isRecaptchaConfigured, recaptchaSiteKey } from '../lib/firebase'
 import { LABORATORIES, getAffiliationLabel, getUserLabs } from '../lib/labs'
 import type { AccessProfile, AffiliationType, LabId, LabJoinRequest, Laboratory } from '../types'
 import { getInitials } from '../utils/format'
@@ -22,6 +22,44 @@ export function Login() {
   const [message, setMessage] = useState('')
   const [messageKind, setMessageKind] = useState<'error' | 'info'>('error')
   const [submitting, setSubmitting] = useState(false)
+  const [recaptchaReady, setRecaptchaReady] = useState(!isRecaptchaConfigured)
+
+  useEffect(() => {
+    if (mode !== 'signup' || !isRecaptchaConfigured || !recaptchaSiteKey) return
+    const existing = document.getElementById('google-recaptcha-v3')
+    if (existing) {
+      setRecaptchaReady(true)
+      return
+    }
+    const script = document.createElement('script')
+    script.id = 'google-recaptcha-v3'
+    script.src = `https://www.google.com/recaptcha/api.js?render=${encodeURIComponent(recaptchaSiteKey)}`
+    script.async = true
+    script.onload = () => setRecaptchaReady(true)
+    script.onerror = () => setRecaptchaReady(false)
+    document.head.appendChild(script)
+  }, [mode])
+
+  const executeRecaptchaSignup = async (): Promise<string> => {
+    if (!isRecaptchaConfigured || !recaptchaSiteKey) return ''
+    const w = window as unknown as {
+      grecaptcha?: {
+        ready: (cb: () => void) => void
+        execute: (key: string, opts: { action: string }) => Promise<string>
+      }
+    }
+    if (!w.grecaptcha) {
+      throw new Error('reCAPTCHA ainda está carregando. Aguarde um instante e tente novamente.')
+    }
+    return new Promise((resolve, reject) => {
+      w.grecaptcha!.ready(() => {
+        w.grecaptcha!
+          .execute(recaptchaSiteKey, { action: 'signup' })
+          .then(resolve)
+          .catch(() => reject(new Error('Falha na verificação reCAPTCHA. Recarregue a página e tente novamente.')))
+      })
+    })
+  }
 
   const requestedRole = affiliation === 'professor' ? 'professor' : 'aluno'
 
@@ -50,6 +88,10 @@ export function Login() {
       let user: Awaited<ReturnType<typeof createUserWithEmailAndPassword>>['user'] | null = null
       let requestCreated = false
       try {
+        if (isRecaptchaConfigured) {
+          const token = await executeRecaptchaSignup()
+          if (!token) throw new Error('Verificação reCAPTCHA obrigatória para criar a conta.')
+        }
         const credential = await createUserWithEmailAndPassword(auth, email.trim(), password)
         const newUser = credential.user
         if (!newUser.email) throw new Error('A conta Firebase não contém um endereço de e-mail.')
@@ -254,7 +296,7 @@ export function Login() {
             </button>
             {mode === 'signup' && isRecaptchaConfigured && (
               <div className="recaptcha-badge-hint">
-                <ShieldCheck size={14} /> Protegido por reCAPTCHA v3 (Firebase App Check)
+                <ShieldCheck size={14} /> {recaptchaReady ? 'Verificação anti-DDoS reCAPTCHA v3 ativa' : 'Carregando reCAPTCHA...'}
               </div>
             )}
           </form>

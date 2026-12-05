@@ -12,10 +12,10 @@ const config = {
   appId: import.meta.env.VITE_FIREBASE_APP_ID,
 }
 
-const recaptchaSiteKey = import.meta.env.VITE_RECAPTCHA_SITE_KEY
+export const recaptchaSiteKey: string = String(import.meta.env.VITE_RECAPTCHA_SITE_KEY ?? '').trim()
 
 export const isFirebaseConfigured = Object.values(config).every((value) => typeof value === 'string' && value.length > 0)
-export const isRecaptchaConfigured = typeof recaptchaSiteKey === 'string' && recaptchaSiteKey.trim().length > 0
+export const isRecaptchaConfigured = recaptchaSiteKey.length > 0
 const app = isFirebaseConfigured ? (getApps().length ? getApp() : initializeApp(config)) : null
 
 if (app && isRecaptchaConfigured && typeof window !== 'undefined') {
