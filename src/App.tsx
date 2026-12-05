@@ -6,8 +6,8 @@ import { Accessibility, AlertCircle, ArrowDownToLine, BarChart3, Bell, CalendarD
 import naoRobotImg from './assets/nao-robot.png'
 import { auth, db, isFirebaseConfigured } from './lib/firebase'
 import { generateEquipmentCode, generateUnitCodes, getEquipmentUnitCodes } from './lib/codes'
-import { LABORATORIES, ensureDefaultLaboratories, getAffiliationLabel, getItemLabId, getLabInfo, getPaletteAccent, getUserLabs, hasLabAccess } from './lib/labs'
-import type { AccessProfile, AppNotification, Equipment, FilamentStock, LabId, LabPalette, Laboratory, Loan, Reservation, ReservationFilamentItem, Role, Tab, UiPreferences } from './types'
+import { LABORATORIES, LAB_RESOURCES, ensureDefaultLaboratories, getAffiliationLabel, getItemLabId, getLabInfo, getLabResources, getPaletteAccent, getUserLabs, hasLabAccess } from './lib/labs'
+import type { AccessProfile, AppNotification, Equipment, FilamentStock, LabId, LabPalette, LabResource, Laboratory, Loan, Reservation, ReservationFilamentItem, Role, Tab, UiPreferences } from './types'
 import { EquipmentTable } from './components/EquipmentTable'
 import { AccessRequests, AccessStatus, Login, Modal, Nav, PasswordChangeForm, SectionHeading, Stat, UernLogo } from './components/ui'
 import { getInitials } from './utils/format'
@@ -1055,6 +1055,8 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
     const acceptsPartnerships = form.get('accepts_partnerships') === 'on'
     const partnershipNotes = String(form.get('partnership_notes') ?? '').trim()
     const palette = String(form.get('palette') || activeLabInfo.palette) as LabPalette
+    const selectedResources = form.getAll('resources').map((item) => String(item)) as LabResource[]
+    const resources: LabResource[] = selectedResources.length > 0 ? selectedResources : activeResources
     try {
       await setDoc(
         doc(db, 'laboratories', activeLabInfo.id),
@@ -1064,6 +1066,7 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
           short_description: shortDescription || activeLabInfo.short_description,
           accepts_partnerships: acceptsPartnerships,
           partnership_notes: partnershipNotes,
+          resources,
           palette,
           status: activeLabInfo.status ?? 'approved',
         },
@@ -1077,6 +1080,17 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
   }
 
   const activeLabInfo = getLabInfo(activeLab, laboratories)
+  const activeResources = useMemo(() => getLabResources(activeLabInfo), [activeLabInfo])
+  const hasEquipmentLoans = activeResources.includes('equipment_loans')
+  const hasPrinter3d = activeResources.includes('printer_3d')
+  const hasProjects = activeResources.includes('projects')
+  const extraLabResources = useMemo(
+    () => LAB_RESOURCES.filter((item) => (
+      (item.id === 'paper_printer' || item.id === 'workstations' || item.id === 'laser_cnc')
+      && activeResources.includes(item.id)
+    )),
+    [activeResources],
+  )
 
   const titles: Record<Tab, { title: string; subtitle: string }> = {
     overview: { title: 'Visão geral', subtitle: `Resumo em tempo real de equipamentos, empréstimos e atividades (${activeLabInfo.code}).` },
@@ -1138,12 +1152,20 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
         <nav>
           <span className="nav-section-label">Operação</span>
           <Nav active={tab === 'overview'} click={() => selectTab('overview')} icon={<ClipboardList size={18} />} title="Visão geral">Visão geral</Nav>
-          <Nav active={tab === 'equipment'} click={() => selectTab('equipment')} icon={<Package size={18} />} title="Equipamentos">Equipamentos</Nav>
-          <Nav active={tab === 'history'} click={() => selectTab('history')} icon={<ArrowDownToLine size={18} />} badge={overdue} badgeTone="danger" title="Histórico">Histórico</Nav>
-          <Nav active={tab === 'printer'} click={() => selectTab('printer')} icon={<Printer size={18} />} badge={canManage ? pendingReservationsCount : 0} badgeTone="warning" title="Impressora 3D">Impressora 3D</Nav>
+          {hasEquipmentLoans && (
+            <>
+              <Nav active={tab === 'equipment'} click={() => selectTab('equipment')} icon={<Package size={18} />} title="Equipamentos">Equipamentos</Nav>
+              <Nav active={tab === 'history'} click={() => selectTab('history')} icon={<ArrowDownToLine size={18} />} badge={overdue} badgeTone="danger" title="Histórico">Histórico</Nav>
+            </>
+          )}
+          {hasPrinter3d && (
+            <Nav active={tab === 'printer'} click={() => selectTab('printer')} icon={<Printer size={18} />} badge={canManage ? pendingReservationsCount : 0} badgeTone="warning" title="Impressora 3D">Impressora 3D</Nav>
+          )}
 
           <span className="nav-section-label">Pesquisa & Gestão</span>
-          <Nav active={tab === 'projects'} click={() => selectTab('projects')} icon={<FolderKanban size={18} />} title="Projetos">Projetos</Nav>
+          {hasProjects && (
+            <Nav active={tab === 'projects'} click={() => selectTab('projects')} icon={<FolderKanban size={18} />} title="Projetos">Projetos</Nav>
+          )}
           <Nav active={tab === 'users'} click={() => selectTab('users')} icon={<Users size={18} />} title="Usuários">Usuários</Nav>
           <Nav active={tab === 'reports'} click={() => selectTab('reports')} icon={<BarChart3 size={18} />} title="Relatórios">Relatórios</Nav>
           {canManage && (
@@ -1323,20 +1345,29 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
                 <h2>{activeLabInfo.name}</h2>
                 <p>{activeLabInfo.short_description}</p>
                 <div className="lab-hero-metrics">
-                  <span className="lab-hero-metric"><strong>{available}/{totalUnits}</strong> un. disponíveis</span>
-                  <span className="lab-hero-metric"><strong>{activeLoansList.length}</strong> em uso</span>
-                  <span className="lab-hero-metric"><strong>{pendingReservationsCount}</strong> reservas 3D</span>
+                  {hasEquipmentLoans && <span className="lab-hero-metric"><strong>{available}/{totalUnits}</strong> un. disponíveis</span>}
+                  {hasEquipmentLoans && <span className="lab-hero-metric"><strong>{activeLoansList.length}</strong> em uso</span>}
+                  {hasPrinter3d && <span className="lab-hero-metric"><strong>{pendingReservationsCount}</strong> reservas 3D</span>}
+                  {extraLabResources.map((res) => (
+                    <span key={res.id} className="lab-hero-metric">{res.label}</span>
+                  ))}
                 </div>
                 <div className="lab-hero-actions">
-                  <button type="button" className="hero-chip-btn" onClick={() => selectTab('equipment')}>
-                    <Package size={14} /> Catálogo ({scopedEquipment.length})
-                  </button>
-                  <button type="button" className="hero-chip-btn" onClick={() => selectTab('printer')}>
-                    <Printer size={14} /> Impressora 3D
-                  </button>
-                  <button type="button" className="hero-chip-btn" onClick={() => selectTab('projects')}>
-                    <FolderKanban size={14} /> Projetos
-                  </button>
+                  {hasEquipmentLoans && (
+                    <button type="button" className="hero-chip-btn" onClick={() => selectTab('equipment')}>
+                      <Package size={14} /> Catálogo ({scopedEquipment.length})
+                    </button>
+                  )}
+                  {hasPrinter3d && (
+                    <button type="button" className="hero-chip-btn" onClick={() => selectTab('printer')}>
+                      <Printer size={14} /> Impressora 3D
+                    </button>
+                  )}
+                  {hasProjects && (
+                    <button type="button" className="hero-chip-btn" onClick={() => selectTab('projects')}>
+                      <FolderKanban size={14} /> Projetos
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -1480,21 +1511,23 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
                   </div>
                 )}
 
-                <div className="printer-mini-strip">
-                  <div className="printer-mini-info">
-                    <Printer size={16} />
-                    <span>
-                      <strong>{totalFilamentGrams} g</strong> em bobinas · <strong>{pendingReservationsCount}</strong> {pendingReservationsCount === 1 ? 'reserva pendente' : 'reservas pendentes'}
-                    </span>
+                {hasPrinter3d && (
+                  <div className="printer-mini-strip">
+                    <div className="printer-mini-info">
+                      <Printer size={16} />
+                      <span>
+                        <strong>{totalFilamentGrams} g</strong> em bobinas · <strong>{pendingReservationsCount}</strong> {pendingReservationsCount === 1 ? 'reserva pendente' : 'reservas pendentes'}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="secondary-button compact-btn"
+                      onClick={openReservationModal}
+                    >
+                      Reservar
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    className="secondary-button compact-btn"
-                    onClick={openReservationModal}
-                  >
-                    Reservar
-                  </button>
-                </div>
+                )}
               </div>
             </section>
 
@@ -1711,6 +1744,20 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
                     Detalhes sobre parcerias (opcional)
                     <input name="partnership_notes" defaultValue={activeLabInfo.partnership_notes ?? ''} placeholder="Áreas de interesse, editais, contato..." maxLength={240} />
                   </label>
+                  <div className="login-labs-picker">
+                    <span>Recursos habilitados neste laboratório (ajustam a interface)</span>
+                    <div className="lab-resources-grid">
+                      {LAB_RESOURCES.map((res) => (
+                        <label key={res.id} className="lab-resource-check">
+                          <input type="checkbox" name="resources" value={res.id} defaultChecked={activeResources.includes(res.id)} />
+                          <div>
+                            <strong>{res.label}</strong>
+                            <small>{res.description}</small>
+                          </div>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
                   <button type="submit" className="primary-button">Salvar configurações do {activeLabInfo.code}</button>
                 </form>
               </section>

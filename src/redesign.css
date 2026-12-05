@@ -1169,3 +1169,40 @@
   color: var(--ink);
   font-size: 13.5px;
 }
+
+.lab-resources-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 8px;
+}
+
+.lab-resource-check {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: flex-start !important;
+  gap: 10px !important;
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: var(--bg-surface-subtle);
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+
+.lab-resource-check input[type="checkbox"] {
+  margin-top: 2px;
+  accent-color: var(--accent);
+}
+
+.lab-resource-check strong {
+  display: block;
+  font-size: 12.5px;
+  color: var(--ink);
+}
+
+.lab-resource-check small {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--muted);
+  margin-top: 2px;
+}

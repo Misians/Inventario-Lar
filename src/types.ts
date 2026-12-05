@@ -2,6 +2,14 @@ export type LabId = string // ex.: 'lar' | 'lumen' | 'lita' ou novos labs criado
 
 export type LabPalette = 'ocean' | 'violet' | 'emerald' | 'amber' | 'rose' | 'cyan'
 
+export type LabResource =
+  | 'equipment_loans'
+  | 'printer_3d'
+  | 'paper_printer'
+  | 'projects'
+  | 'workstations'
+  | 'laser_cnc'
+
 export type Laboratory = {
   id: LabId
   code: string
@@ -10,6 +18,7 @@ export type Laboratory = {
   faculty?: string
   accepts_partnerships?: boolean
   partnership_notes?: string
+  resources?: LabResource[]
   palette: LabPalette
   owner_uid?: string
   status?: 'approved' | 'pending'

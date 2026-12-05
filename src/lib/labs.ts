@@ -1,6 +1,17 @@
 import { doc, getDoc, setDoc } from 'firebase/firestore'
 import type { Firestore } from 'firebase/firestore'
-import type { AffiliationType, LabId, LabPalette, Laboratory, Role } from '../types'
+import type { AffiliationType, LabId, LabPalette, LabResource, Laboratory, Role } from '../types'
+
+export const LAB_RESOURCES: Array<{ id: LabResource; label: string; description: string }> = [
+  { id: 'equipment_loans', label: 'Inventário e Empréstimos', description: 'Catálogo de equipamentos, códigos por unidade e retiradas' },
+  { id: 'printer_3d', label: 'Impressora 3D', description: 'Agendamento de impressões e controle de filamentos' },
+  { id: 'paper_printer', label: 'Impressora de Papel', description: 'Impressões de documentos, apostilas e controle de toner/papel' },
+  { id: 'projects', label: 'Projetos e Vitrine', description: 'Gestão de equipes, documentos e vitrine pública' },
+  { id: 'workstations', label: 'Computadores e Bancadas', description: 'Estações de trabalho e bancadas de pesquisa' },
+  { id: 'laser_cnc', label: 'Corte a Laser / CNC', description: 'Fabricação digital, corte e usinagem' },
+]
+
+export const DEFAULT_LAB_RESOURCES: LabResource[] = ['equipment_loans', 'printer_3d', 'projects']
 
 export const LABORATORIES: Laboratory[] = [
   {
@@ -11,6 +22,7 @@ export const LABORATORIES: Laboratory[] = [
     faculty: 'FANAT · UERN',
     accepts_partnerships: true,
     partnership_notes: 'Aberto a projetos de robótica educacional, prototipagem e extensão.',
+    resources: ['equipment_loans', 'printer_3d', 'paper_printer', 'projects'],
     palette: 'ocean',
     status: 'approved',
   },
@@ -22,6 +34,7 @@ export const LABORATORIES: Laboratory[] = [
     faculty: 'FANAT · UERN',
     accepts_partnerships: true,
     partnership_notes: 'Parcerias em IA, sistemas inteligentes e pesquisa aplicada.',
+    resources: ['equipment_loans', 'workstations', 'projects'],
     palette: 'emerald',
     status: 'approved',
   },
@@ -33,6 +46,7 @@ export const LABORATORIES: Laboratory[] = [
     faculty: 'FANAT · UERN',
     accepts_partnerships: true,
     partnership_notes: 'Parcerias em tecnologias assistivas, acessibilidade e IoT.',
+    resources: ['equipment_loans', 'printer_3d', 'projects'],
     palette: 'violet',
     status: 'approved',
   },
@@ -102,6 +116,14 @@ export function hasLabAccess(
   if (!profile) return false
   if (profile.account_role === 'administrador') return true
   return getUserLabs(profile).includes(getItemLabId(labId))
+}
+
+export function getLabResources(lab?: Laboratory | null): LabResource[] {
+  return lab?.resources && lab.resources.length > 0 ? lab.resources : DEFAULT_LAB_RESOURCES
+}
+
+export function hasLabResource(lab: Laboratory | null | undefined, resource: LabResource): boolean {
+  return getLabResources(lab).includes(resource)
 }
 
 /**

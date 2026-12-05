@@ -7,8 +7,8 @@ import logoWordmark from '../assets/logo-nome-transparent.png'
 import logoMascotLight from '../assets/logo-completa-light.png'
 import labPhoto from '../assets/lab-thumb.webp'
 import { auth, db, isFirebaseConfigured } from '../lib/firebase'
-import { LABORATORIES, getAffiliationLabel, getUserLabs } from '../lib/labs'
-import type { AccessProfile, AffiliationType, LabId, LabPalette, Laboratory } from '../types'
+import { DEFAULT_LAB_RESOURCES, LABORATORIES, LAB_RESOURCES, getAffiliationLabel, getUserLabs } from '../lib/labs'
+import type { AccessProfile, AffiliationType, LabId, LabPalette, LabResource, Laboratory } from '../types'
 import { getInitials } from '../utils/format'
 
 export function Login() {
@@ -26,6 +26,7 @@ export function Login() {
   const [newLabDescription, setNewLabDescription] = useState('')
   const [newLabPalette, setNewLabPalette] = useState<LabPalette>('ocean')
   const [newLabPartnerships, setNewLabPartnerships] = useState(true)
+  const [newLabResources, setNewLabResources] = useState<LabResource[]>(DEFAULT_LAB_RESOURCES)
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [message, setMessage] = useState('')
@@ -58,6 +59,14 @@ export function Login() {
       prev.includes(labId)
         ? (prev.length > 1 ? prev.filter((item) => item !== labId) : prev)
         : [...prev, labId]
+    ))
+  }
+
+  const toggleNewLabResource = (resId: LabResource) => {
+    setNewLabResources((prev) => (
+      prev.includes(resId)
+        ? (prev.length > 1 ? prev.filter((item) => item !== resId) : prev)
+        : [...prev, resId]
     ))
   }
 
@@ -110,6 +119,7 @@ export function Login() {
             faculty: newLabFaculty.trim(),
             short_description: newLabDescription.trim() || 'Laboratório de pesquisa e inovação',
             accepts_partnerships: newLabPartnerships,
+            resources: newLabResources,
             palette: newLabPalette,
             owner_uid: newUser.uid,
             status: 'pending',
@@ -358,6 +368,25 @@ export function Login() {
                         <input type="checkbox" checked={newLabPartnerships} onChange={(event) => setNewLabPartnerships(event.target.checked)} />
                         Aceita parcerias
                       </label>
+                    </div>
+                    <div className="login-labs-picker">
+                      <span>Recursos disponíveis no laboratório</span>
+                      <div className="lab-toggle-pills">
+                        {LAB_RESOURCES.map((res) => {
+                          const active = newLabResources.includes(res.id)
+                          return (
+                            <button
+                              key={res.id}
+                              type="button"
+                              className={`lab-toggle-pill ${active ? 'active' : ''}`}
+                              onClick={() => toggleNewLabResource(res.id)}
+                              title={res.description}
+                            >
+                              {res.label}
+                            </button>
+                          )
+                        })}
+                      </div>
                     </div>
                   </div>
                 )}
