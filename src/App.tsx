@@ -210,6 +210,7 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [search, setSearch] = useState('')
   const [categoryFilter, setCategoryFilter] = useState<string>('all')
+  const [overviewCategory, setOverviewCategory] = useState<string>('all')
   const [modal, setModal] = useState<'equipment' | 'loan' | 'reservation' | null>(null)
   const [selected, setSelected] = useState<Equipment | null>(null)
   const [reservationFilamentId, setReservationFilamentId] = useState('')
@@ -292,8 +293,44 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
 
   const available = equipment.reduce((sum, item) => sum + item.quantity_available, 0)
   const borrowed = equipment.reduce((sum, item) => sum + item.quantity_total - item.quantity_available, 0)
+  const totalUnits = available + borrowed
+  const availabilityPct = totalUnits > 0 ? Math.round((available / totalUnits) * 100) : 100
   const overdue = loans.filter((loan) => !loan.returned_at && new Date(loan.expected_return_at) < new Date()).length
   const pendingReservationsCount = reservations.filter((item) => item.status === 'pending').length
+
+  const activeLoansList = useMemo(
+    () => loans
+      .filter((loan) => !loan.returned_at)
+      .slice()
+      .sort((a, b) => new Date(a.expected_return_at).getTime() - new Date(b.expected_return_at).getTime()),
+    [loans],
+  )
+
+  const categoryBreakdown = useMemo(() => {
+    const counts = new Map<string, { total: number; available: number }>()
+    for (const item of equipment) {
+      const cat = item.category || 'Outros'
+      const prev = counts.get(cat) ?? { total: 0, available: 0 }
+      counts.set(cat, {
+        total: prev.total + item.quantity_total,
+        available: prev.available + item.quantity_available,
+      })
+    }
+    return Array.from(counts.entries())
+      .map(([name, data]) => ({ name, ...data }))
+      .sort((a, b) => b.total - a.total)
+      .slice(0, 5)
+  }, [equipment])
+
+  const totalFilamentGrams = useMemo(
+    () => filamentStock.reduce((sum, item) => sum + item.quantity_grams, 0),
+    [filamentStock],
+  )
+
+  const overviewEquipment = useMemo(
+    () => (overviewCategory === 'all' ? equipment : equipment.filter((item) => item.category === overviewCategory)).slice(0, 6),
+    [equipment, overviewCategory],
+  )
 
   const formatDate = (value?: string | null) => value
     ? new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date(value))
@@ -669,58 +706,238 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
       </aside>
 
       <main className="main-content">
-        <div className="session-bar">
-          <span className="session-pill">
-            <span className="session-role-dot" />
-            {profile.email} · <strong>{roleLabel}</strong>
-          </span>
-          <button
-            type="button"
-            className="icon-toggle-btn"
-            title={preferences.theme === 'dark' ? 'Mudar para tema claro' : 'Mudar para tema escuro'}
-            aria-label="Alternar tema claro ou escuro"
-            onClick={() => updatePreferences({ ...preferences, theme: preferences.theme === 'dark' ? 'light' : 'dark' })}
-          >
-            {preferences.theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
-          </button>
-          <button type="button" className="signout-button" onClick={onSignOut}><LogOut size={14} /> Sair</button>
-        </div>
-
-        <header className="topbar">
-          <div>
-            <p className="eyebrow">LABORATÓRIO DE APRENDIZAGEM ROBÓTICA</p>
-            <h1>{titles[tab].title}</h1>
-            <p className="topbar-subtitle">{titles[tab].subtitle}</p>
-          </div>
-          {tab === 'access' || tab === 'settings' || tab === 'users' || tab === 'projects' || tab === 'history' ? null : tab === 'reports' ? (
-            <div className="report-actions">
-              <button className="secondary-button" onClick={() => exportCsv(equipment, loans, reservations)}><Download size={16} /> Exportar CSV</button>
-              <button className="primary-button" onClick={() => exportPdf(equipment, loans, reservations)}><FileText size={16} /> Gerar PDF</button>
+        <header className="workspace-header">
+          <div className="workspace-header-left">
+            <div className="workspace-breadcrumb">
+              <span>LAR</span>
+              <span>/</span>
+              <strong>{titles[tab].title}</strong>
             </div>
-          ) : tab === 'printer' ? (
-            <button className="primary-button" onClick={() => { setReservationFilamentId(''); setFinishFilamentSpool(false); setModal('reservation') }}>
-              <CalendarDays size={18} /> Reservar horário
-            </button>
-          ) : (tab === 'overview' || tab === 'equipment') && canManage ? (
-            <button className="primary-button" onClick={() => setModal('equipment')}>
-              <Plus size={18} /> Novo equipamento
-            </button>
-          ) : null}
+            <h1>{titles[tab].title}</h1>
+            <p className="workspace-subtitle">{titles[tab].subtitle}</p>
+          </div>
+
+          <div className="workspace-header-right">
+            <div className="workspace-utility-row">
+              <label className="quick-jump-search" title="Buscar equipamento e ir para o catálogo">
+                <Search size={14} />
+                <input
+                  value={search}
+                  onChange={(event) => {
+                    setSearch(event.target.value)
+                    if (tab !== 'equipment' && event.target.value.trim()) setTab('equipment')
+                  }}
+                  placeholder="Busca rápida no catálogo..."
+                />
+              </label>
+
+              <span className="session-pill">
+                <span className="session-role-dot" />
+                {roleLabel}
+              </span>
+
+              <button
+                type="button"
+                className="icon-toggle-btn"
+                title={preferences.theme === 'dark' ? 'Mudar para tema claro' : 'Mudar para tema escuro'}
+                aria-label="Alternar tema claro ou escuro"
+                onClick={() => updatePreferences({ ...preferences, theme: preferences.theme === 'dark' ? 'light' : 'dark' })}
+              >
+                {preferences.theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+              </button>
+
+              <button type="button" className="signout-button" onClick={onSignOut}><LogOut size={14} /> Sair</button>
+            </div>
+
+            <div className="workspace-cta-row">
+              {tab === 'access' || tab === 'settings' || tab === 'users' || tab === 'projects' || tab === 'history' ? null : tab === 'reports' ? (
+                <div className="report-actions">
+                  <button className="secondary-button" onClick={() => exportCsv(equipment, loans, reservations)}><Download size={16} /> Exportar CSV</button>
+                  <button className="primary-button" onClick={() => exportPdf(equipment, loans, reservations)}><FileText size={16} /> Gerar PDF</button>
+                </div>
+              ) : tab === 'printer' ? (
+                <button className="primary-button" onClick={() => { setReservationFilamentId(''); setFinishFilamentSpool(false); setModal('reservation') }}>
+                  <CalendarDays size={17} /> Reservar horário
+                </button>
+              ) : (tab === 'overview' || tab === 'equipment') && canManage ? (
+                <button className="primary-button" onClick={() => setModal('equipment')}>
+                  <Plus size={17} /> Novo equipamento
+                </button>
+              ) : null}
+            </div>
+          </div>
         </header>
 
-        {error && <div className="error-note"><AlertCircle size={18} /><span>{error}</span><button onClick={() => setError('')} aria-label="Fechar alerta"><X size={16} /></button></div>}
-        {notice && <div className="success-note"><Check size={18} /><span>{notice}</span><button onClick={() => setNotice('')} aria-label="Fechar aviso"><X size={16} /></button></div>}
+        {error && <div className="error-note"><AlertCircle size={17} /><span>{error}</span><button onClick={() => setError('')} aria-label="Fechar alerta"><X size={15} /></button></div>}
+        {notice && <div className="success-note"><Check size={17} /><span>{notice}</span><button onClick={() => setNotice('')} aria-label="Fechar aviso"><X size={15} /></button></div>}
 
+        <div key={tab} className="tab-stage">
         {tab === 'overview' && (
           <>
             <section className="stats">
-              <Stat icon={<Package size={19} />} tone="blue" label="Tipos cadastrados" value={equipment.length} caption="Itens no catálogo" />
-              <Stat icon={<Check size={19} />} tone="green" label="Unidades disponíveis" value={available} caption="Prontas para retirada" />
-              <Stat icon={<ArrowDownToLine size={19} />} tone="amber" label="Unidades em uso" value={borrowed} caption="Em bancada ou empréstimo" />
-              <Stat icon={<AlertCircle size={19} />} tone={overdue > 0 ? 'red' : 'green'} label="Devoluções atrasadas" value={overdue} caption={overdue > 0 ? 'Requer atenção' : 'Tudo em dia'} />
+              <Stat
+                icon={<Package size={18} />}
+                tone="blue"
+                label="Itens no catálogo"
+                value={equipment.length}
+                caption={`${totalUnits} unidades totais`}
+                onClick={() => { setCategoryFilter('all'); selectTab('equipment') }}
+              />
+              <Stat
+                icon={<Check size={18} />}
+                tone="green"
+                label="Disponíveis agora"
+                value={available}
+                caption={`${availabilityPct}% do estoque livre`}
+                progress={availabilityPct}
+                onClick={() => { setCategoryFilter('all'); selectTab('equipment') }}
+              />
+              <Stat
+                icon={<ArrowDownToLine size={18} />}
+                tone="amber"
+                label="Em uso / empréstimo"
+                value={borrowed}
+                caption={`${activeLoansList.length} retiradas ativas`}
+                progress={totalUnits > 0 ? Math.round((borrowed / totalUnits) * 100) : 0}
+                onClick={() => selectTab('history')}
+              />
+              <Stat
+                icon={<AlertCircle size={18} />}
+                tone={overdue > 0 ? 'red' : 'green'}
+                label="Devoluções atrasadas"
+                value={overdue}
+                caption={overdue > 0 ? 'Clique para revisar prazos' : 'Nenhuma pendência'}
+                onClick={() => selectTab('history')}
+              />
             </section>
-            <SectionHeading text="Equipamentos recentes" onClick={() => setTab('equipment')} />
-            <EquipmentTable items={equipment.slice(0, 5)} canMove onReturn={returnEquipment} onLoan={openLoan} hasActiveLoan={activeLoan} />
+
+            <section className="overview-bento">
+              <div className="bento-card">
+                <div className="bento-card-head">
+                  <div>
+                    <h3>Empréstimos em andamento</h3>
+                    <p>Acompanhamento de retiradas e prazos de devolução</p>
+                  </div>
+                  <button type="button" className="text-button" onClick={() => selectTab('history')}>
+                    Histórico →
+                  </button>
+                </div>
+
+                {activeLoansList.length === 0 ? (
+                  <div className="bento-empty">
+                    <Check size={20} />
+                    <div>
+                      <strong>Tudo devolvido no momento</strong>
+                      <p>Nenhum equipamento está com empréstimo em aberto.</p>
+                    </div>
+                  </div>
+                ) : (
+                  <ul className="bento-list">
+                    {activeLoansList.slice(0, 4).map((loan) => {
+                      const isOverdue = new Date(loan.expected_return_at) < new Date()
+                      const itemName = equipment.find((item) => item.id === loan.equipment_id)?.name ?? 'Equipamento'
+                      return (
+                        <li key={loan.id} className="bento-list-item">
+                          <div className="bento-list-main">
+                            <strong>{itemName}</strong>
+                            <span>{loan.person_name || 'Pesquisador'} · {loan.quantity} un.</span>
+                          </div>
+                          <div className="bento-list-meta">
+                            <span className={`bento-pill ${isOverdue ? 'danger' : 'neutral'}`}>
+                              {isOverdue ? 'Em atraso' : `Até ${formatDate(loan.expected_return_at)}`}
+                            </span>
+                          </div>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                )}
+              </div>
+
+              <div className="bento-card">
+                <div className="bento-card-head">
+                  <div>
+                    <h3>Estoque por categoria & 3D</h3>
+                    <p>Clique em uma categoria para filtrar o catálogo</p>
+                  </div>
+                  <button type="button" className="text-button" onClick={() => selectTab('printer')}>
+                    Impressora 3D →
+                  </button>
+                </div>
+
+                {categoryBreakdown.length > 0 ? (
+                  <div className="category-bars">
+                    {categoryBreakdown.map((cat) => {
+                      const pct = cat.total > 0 ? Math.round((cat.available / cat.total) * 100) : 0
+                      return (
+                        <button
+                          key={cat.name}
+                          type="button"
+                          className="category-bar-row"
+                          onClick={() => { setCategoryFilter(cat.name); selectTab('equipment') }}
+                        >
+                          <div className="category-bar-labels">
+                            <strong>{cat.name}</strong>
+                            <span>{cat.available}/{cat.total} disp.</span>
+                          </div>
+                          <div className="category-bar-track">
+                            <span className="category-bar-fill" style={{ width: `${pct}%` }} />
+                          </div>
+                        </button>
+                      )
+                    })}
+                  </div>
+                ) : (
+                  <div className="bento-empty">
+                    <Package size={20} />
+                    <div>
+                      <strong>Catálogo vazio</strong>
+                      <p>Cadastre equipamentos para visualizar categorias.</p>
+                    </div>
+                  </div>
+                )}
+
+                <div className="printer-mini-strip">
+                  <div className="printer-mini-info">
+                    <Printer size={16} />
+                    <span>
+                      <strong>{totalFilamentGrams} g</strong> em bobinas · <strong>{pendingReservationsCount}</strong> {pendingReservationsCount === 1 ? 'reserva pendente' : 'reservas pendentes'}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="secondary-button compact-btn"
+                    onClick={() => { setReservationFilamentId(''); setFinishFilamentSpool(false); setModal('reservation') }}
+                  >
+                    Reservar
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            <SectionHeading text="Acesso rápido ao catálogo" subtitle="Filtre por categoria ou registre retiradas diretamente" onClick={() => selectTab('equipment')} />
+            {categories.length > 0 && (
+              <div className="overview-quick-filters">
+                <button
+                  type="button"
+                  className={`filter-pill ${overviewCategory === 'all' ? 'active' : ''}`}
+                  onClick={() => setOverviewCategory('all')}
+                >
+                  Recentes ({equipment.length})
+                </button>
+                {categories.slice(0, 5).map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    className={`filter-pill ${overviewCategory === cat ? 'active' : ''}`}
+                    onClick={() => setOverviewCategory(cat)}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+            )}
+            <EquipmentTable items={overviewEquipment} canMove onReturn={returnEquipment} onLoan={openLoan} hasActiveLoan={activeLoan} />
           </>
         )}
 
@@ -867,6 +1084,7 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
             </section>
           </div>
         )}
+        </div>
       </main>
 
       {modal === 'equipment' && canManage && (

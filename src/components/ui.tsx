@@ -388,16 +388,28 @@ export function Nav({ active, click, icon, badge, badgeTone = 'default', childre
   )
 }
 
-export function Stat({ icon, label, value, tone = 'blue', caption }: { icon: ReactNode; label: string; value: number; tone?: 'blue' | 'green' | 'amber' | 'red'; caption?: string }) {
+export function Stat({ icon, label, value, tone = 'blue', caption, onClick, progress }: { icon: ReactNode; label: string; value: number; tone?: 'blue' | 'green' | 'amber' | 'red'; caption?: string; onClick?: () => void; progress?: number }) {
+  const Tag = onClick ? 'button' : 'div'
   return (
-    <div className="stat-card">
-      <span className={`stat-icon ${tone}`}>{icon}</span>
-      <div className="stat-body">
-        <small>{label}</small>
-        <strong>{value}</strong>
-        {caption && <em>{caption}</em>}
+    <Tag
+      type={onClick ? 'button' : undefined}
+      className={`stat-card ${onClick ? 'stat-card-interactive' : ''}`}
+      onClick={onClick}
+    >
+      <div className="stat-top">
+        <span className={`stat-icon ${tone}`}>{icon}</span>
+        <div className="stat-body">
+          <small>{label}</small>
+          <strong>{value}</strong>
+          {caption && <em>{caption}</em>}
+        </div>
       </div>
-    </div>
+      {typeof progress === 'number' && (
+        <div className="stat-progress" aria-hidden="true">
+          <span className={`stat-progress-fill ${tone}`} style={{ width: `${Math.max(0, Math.min(100, progress))}%` }} />
+        </div>
+      )}
+    </Tag>
   )
 }
 
