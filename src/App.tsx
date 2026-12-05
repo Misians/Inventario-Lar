@@ -22,6 +22,7 @@ import './App.css'
 import './blue.css'
 import './modern.css'
 import './settings.css'
+import './redesign.css'
 
 function App() {
   const [profile, setProfile] = useState<AccessProfile | null>(null)
@@ -972,6 +973,54 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
         <div key={tab} className="tab-stage">
         {tab === 'overview' && (
           <>
+            <section className="lab-hero" data-lab={activeLab}>
+              <div className="lab-hero-content">
+                <div className="lab-hero-status">
+                  <span className="pulse-dot" />
+                  <span>{activeLabInfo.code} · Operação em tempo real</span>
+                </div>
+                <h2>
+                  {activeLab === 'interlabs'
+                    ? 'Visão integrada dos laboratórios'
+                    : activeLabInfo.name}
+                </h2>
+                <p>
+                  {activeLab === 'interlabs'
+                    ? 'Acompanhe equipamentos, empréstimos, reservas 3D e projetos de todos os seus laboratórios.'
+                    : getLabInfo(activeLab).short_description}
+                </p>
+                <div className="lab-hero-actions">
+                  <button type="button" className="hero-chip-btn" onClick={() => selectTab('equipment')}>
+                    <Package size={14} /> Catálogo ({scopedEquipment.length})
+                  </button>
+                  <button type="button" className="hero-chip-btn" onClick={() => selectTab('printer')}>
+                    <Printer size={14} /> Impressora 3D
+                  </button>
+                  <button type="button" className="hero-chip-btn" onClick={() => selectTab('projects')}>
+                    <FolderKanban size={14} /> Projetos
+                  </button>
+                </div>
+              </div>
+
+              <div className="lab-hero-gauge" aria-label={`Disponibilidade do estoque: ${availabilityPct}%`}>
+                <svg viewBox="0 0 100 100" className="gauge-svg">
+                  <circle className="gauge-track" cx="50" cy="50" r="40" />
+                  <circle
+                    className="gauge-fill"
+                    cx="50"
+                    cy="50"
+                    r="40"
+                    strokeDasharray={251.3}
+                    strokeDashoffset={251.3 - (251.3 * availabilityPct) / 100}
+                  />
+                </svg>
+                <div className="gauge-center">
+                  <strong>{availabilityPct}%</strong>
+                  <span>livre</span>
+                </div>
+              </div>
+            </section>
+
             <section className="stats">
               <Stat
                 icon={<Package size={18} />}
