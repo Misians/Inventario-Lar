@@ -50,7 +50,6 @@ export function EquipmentTable({
                   <div>
                     <strong>{item.name}</strong>
                     <small>
-                      <span className="lab-badge" data-lab={lab.id}>{lab.code}</span>
                       <span className="code-tag">{item.code}</span>
                       <span><MapPin size={11} style={{ verticalAlign: '-1px', marginRight: 3 }} />{item.location}</span>
                       {showUnitCodes && (

@@ -1155,13 +1155,6 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
   const hasWorkstations = activeResources.includes('workstations')
   const hasLaserCnc = activeResources.includes('laser_cnc')
   const hasProjects = activeResources.includes('projects')
-  const extraLabResources = useMemo(
-    () => LAB_RESOURCES.filter((item) => (
-      (item.id === 'paper_printer' || item.id === 'workstations' || item.id === 'laser_cnc')
-      && activeResources.includes(item.id)
-    )),
-    [activeResources],
-  )
 
   const titles: Record<Tab, { title: string; subtitle: string }> = {
     network: { title: 'Rede de laboratórios', subtitle: 'Explore laboratórios da sua instituição e de outras faculdades, projetos em destaque e parcerias.' },
@@ -1469,14 +1462,6 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
                 </div>
                 <h2>{activeLabInfo.name}</h2>
                 <p>{activeLabInfo.short_description}</p>
-                <div className="lab-hero-metrics">
-                  {hasEquipmentLoans && <span className="lab-hero-metric"><strong>{available}/{totalUnits}</strong> un. disponíveis</span>}
-                  {hasEquipmentLoans && <span className="lab-hero-metric"><strong>{activeLoansList.length}</strong> em uso</span>}
-                  {hasPrinter3d && <span className="lab-hero-metric"><strong>{pendingReservationsCount}</strong> reservas 3D</span>}
-                  {extraLabResources.map((res) => (
-                    <span key={res.id} className="lab-hero-metric">{res.label}</span>
-                  ))}
-                </div>
                 <div className="lab-hero-actions">
                   {hasEquipmentLoans && (
                     <button type="button" className="hero-chip-btn" onClick={() => selectTab('equipment')}>
@@ -1656,28 +1641,7 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
               </div>
             </section>
 
-            <SectionHeading text="Acesso rápido ao catálogo" subtitle="Filtre por categoria ou registre retiradas diretamente" onClick={() => selectTab('equipment')} />
-            {categories.length > 0 && (
-              <div className="overview-quick-filters">
-                <button
-                  type="button"
-                  className={`filter-pill ${overviewCategory === 'all' ? 'active' : ''}`}
-                  onClick={() => setOverviewCategory('all')}
-                >
-                  Recentes ({scopedEquipment.length})
-                </button>
-                {categories.slice(0, 5).map((cat) => (
-                  <button
-                    key={cat}
-                    type="button"
-                    className={`filter-pill ${overviewCategory === cat ? 'active' : ''}`}
-                    onClick={() => setOverviewCategory(cat)}
-                  >
-                    {cat}
-                  </button>
-                ))}
-              </div>
-            )}
+            <SectionHeading text="Equipamentos recentes" subtitle="Últimos itens cadastrados no laboratório" onClick={() => selectTab('equipment')} />
             <EquipmentTable items={overviewEquipment} canMove showUnitCodes={canManage} canBorrowItem={canBorrowEquipment} onReturn={openReturnModal} onLoan={openLoan} hasActiveLoan={activeLoan} />
           </>
         )}

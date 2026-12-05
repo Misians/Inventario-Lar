@@ -1766,3 +1766,85 @@
 .social-post-doc {
   margin-top: 2px;
 }
+
+/* =========================================================
+   SIMPLIFICAÇÃO UI/UX — FILAMENTOS COMPACTOS EXPANSÍVEIS
+   ========================================================= */
+
+.filament-stock-item {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  overflow: hidden;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.filament-stock-item.expanded {
+  border-color: var(--accent);
+  box-shadow: 0 4px 16px rgba(14, 111, 145, 0.08);
+}
+
+.filament-stock-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 0.15s ease;
+}
+
+.filament-stock-trigger:hover {
+  background: var(--surface-alt);
+}
+
+.filament-stock-trigger-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.filament-chevron {
+  color: var(--ink-muted);
+  transition: transform 0.2s ease;
+}
+
+.filament-chevron.open {
+  transform: rotate(180deg);
+}
+
+.filament-stock-expanded {
+  padding: 12px 16px 14px;
+  border-top: 1px solid var(--line);
+  background: var(--surface-alt);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.filament-stock-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
+
+.filament-adjust-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+}
+
+.filament-adjust-label input {
+  width: 96px;
+}

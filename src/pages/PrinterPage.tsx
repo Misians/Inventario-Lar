@@ -1,5 +1,5 @@
-import type { FormEvent } from 'react'
-import { Check, Clock3, Layers, Package, Sparkles, UserRound, X } from 'lucide-react'
+import { useState, type FormEvent } from 'react'
+import { Check, ChevronDown, Clock3, Layers, Package, Sparkles, UserRound, X } from 'lucide-react'
 import type { FilamentStock, Reservation, Role } from '../types'
 import { Empty, Stat } from '../components/ui'
 
@@ -45,6 +45,7 @@ function parseDayMonth(dateStr: string): { day: string; month: string } {
 }
 
 export function PrinterPage({ reservations, filamentStock, role, formatDate, onDecide, onAddStock, onAdjustStock }: PrinterPageProps) {
+  const [expandedStockId, setExpandedStockId] = useState<string | null>(null)
   const canManage = role === 'professor' || role === 'administrador'
   const activeSpools = filamentStock.filter((item) => item.quantity_grams > 0).length
   const totalGrams = filamentStock.reduce((sum, item) => sum + item.quantity_grams, 0)
@@ -82,44 +83,59 @@ export function PrinterPage({ reservations, filamentStock, role, formatDate, onD
             {filamentStock.map((stock) => {
               const pct = Math.min(100, Math.round((stock.quantity_grams / 1000) * 100))
               const meterTone = stock.quantity_grams === 0 ? 'empty' : stock.quantity_grams <= 250 ? 'low' : ''
+              const isExpanded = expandedStockId === stock.id
               return (
-                <article className={`filament-stock-row ${canManage ? '' : 'readonly'}`} key={stock.id}>
-                  <div className="filament-stock-details">
-                    <span className="filament-swatch" style={{ backgroundColor: getFilamentSwatchColor(stock.color) }} aria-hidden="true" />
-                    <div>
+                <article className={`filament-stock-item ${isExpanded ? 'expanded' : ''}`} key={stock.id}>
+                  <button
+                    type="button"
+                    className="filament-stock-trigger"
+                    aria-expanded={isExpanded}
+                    onClick={() => setExpandedStockId(isExpanded ? null : stock.id)}
+                  >
+                    <div className="filament-stock-details">
+                      <span className="filament-swatch" style={{ backgroundColor: getFilamentSwatchColor(stock.color) }} aria-hidden="true" />
                       <strong>{stock.filament_type} · {stock.color}</strong>
-                      <span>Marca: {stock.brand}</span>
                     </div>
-                  </div>
-
-                  <div className="stock-meter">
-                    <span className="stock-meter-label">
-                      {stock.quantity_grams} g <span>restantes</span>
-                    </span>
-                    <div className={`stock-meter-bar ${meterTone}`}>
-                      <i style={{ width: `${stock.quantity_grams > 0 ? Math.max(8, pct) : 0}%` }} />
+                    <div className="filament-stock-trigger-right">
+                      <span className={`pill ${stock.quantity_grams > 0 ? 'available' : 'overdue'}`}>
+                        {stock.quantity_grams > 0 ? 'Disponível' : 'Esgotado'}
+                      </span>
+                      <ChevronDown size={16} className={`filament-chevron ${isExpanded ? 'open' : ''}`} />
                     </div>
-                  </div>
+                  </button>
 
-                  {canManage && (
-                    <form
-                      className="filament-adjust-form"
-                      onSubmit={(event) => {
-                        event.preventDefault()
-                        const quantity = Number(new FormData(event.currentTarget).get('quantity_grams'))
-                        onAdjustStock(stock, quantity)
-                      }}
-                    >
-                      <input aria-label={`Saldo em gramas de ${stock.filament_type} ${stock.color}`} name="quantity_grams" type="number" min="0" step="1" defaultValue={stock.quantity_grams} required />
-                      <button className="secondary-button" type="submit">Atualizar</button>
-                    </form>
+                  {isExpanded && (
+                    <div className="filament-stock-expanded">
+                      <div className="filament-stock-meta">
+                        <span className="muted-caption">Marca: <strong>{stock.brand}</strong></span>
+                        <div className="stock-meter">
+                          <span className="stock-meter-label">
+                            {stock.quantity_grams} g <span>restantes</span>
+                          </span>
+                          <div className={`stock-meter-bar ${meterTone}`}>
+                            <i style={{ width: `${stock.quantity_grams > 0 ? Math.max(8, pct) : 0}%` }} />
+                          </div>
+                        </div>
+                      </div>
+
+                      {canManage && (
+                        <form
+                          className="filament-adjust-form"
+                          onSubmit={(event) => {
+                            event.preventDefault()
+                            const quantity = Number(new FormData(event.currentTarget).get('quantity_grams'))
+                            onAdjustStock(stock, quantity)
+                          }}
+                        >
+                          <label className="filament-adjust-label">
+                            <span>Ajustar peso (g)</span>
+                            <input aria-label={`Saldo em gramas de ${stock.filament_type} ${stock.color}`} name="quantity_grams" type="number" min="0" step="1" defaultValue={stock.quantity_grams} required />
+                          </label>
+                          <button className="secondary-button" type="submit">Atualizar</button>
+                        </form>
+                      )}
+                    </div>
                   )}
-
-                  <div className="filament-stock-status-cell">
-                    <span className={`pill ${stock.quantity_grams > 0 ? 'available' : 'overdue'}`}>
-                      {stock.quantity_grams > 0 ? `${stock.quantity_grams} g disp.` : 'Esgotado'}
-                    </span>
-                  </div>
                 </article>
               )
             })}
