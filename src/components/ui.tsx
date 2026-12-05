@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
-import { AlertCircle, BarChart3, Check, Clock3, Cpu, Eye, EyeOff, FolderKanban, Mail, Package, Printer, ShieldAlert, Sparkles, X } from 'lucide-react'
+import { AlertCircle, BarChart3, Check, Clock3, Cpu, Eye, EyeOff, FolderKanban, Mail, Package, Printer, ShieldAlert, ShieldCheck, Sparkles, X } from 'lucide-react'
 import { createUserWithEmailAndPassword, deleteUser, sendEmailVerification, sendPasswordResetEmail, signInWithEmailAndPassword, updatePassword } from 'firebase/auth'
-import { addDoc, collection, doc, getDocs, query, runTransaction, setDoc, where } from 'firebase/firestore'
+import { collection, doc, runTransaction } from 'firebase/firestore'
 import logoWordmark from '../assets/logo-nome-transparent.png'
 import logoMascotLight from '../assets/logo-completa-light.png'
 import labPhoto from '../assets/lab-thumb.webp'
-import { auth, db, isFirebaseConfigured } from '../lib/firebase'
-import { DEFAULT_LAB_RESOURCES, LABORATORIES, LAB_RESOURCES, getAffiliationLabel, getUserLabs } from '../lib/labs'
-import type { AccessProfile, AffiliationType, LabId, LabPalette, LabResource, Laboratory } from '../types'
+import { auth, db, isFirebaseConfigured, isRecaptchaConfigured } from '../lib/firebase'
+import { LABORATORIES, getAffiliationLabel, getUserLabs } from '../lib/labs'
+import type { AccessProfile, AffiliationType, LabId, LabJoinRequest, Laboratory } from '../types'
 import { getInitials } from '../utils/format'
 
 export function Login() {
@@ -17,58 +17,11 @@ export function Login() {
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
   const [affiliation, setAffiliation] = useState<AffiliationType>('bolsista')
-  const [signupLabMode, setSignupLabMode] = useState<'existing' | 'new'>('existing')
-  const [availableLabs, setAvailableLabs] = useState<Laboratory[]>(LABORATORIES)
-  const [requestedLabs, setRequestedLabs] = useState<LabId[]>(['lar'])
-  const [newLabCode, setNewLabCode] = useState('')
-  const [newLabName, setNewLabName] = useState('')
-  const [newLabFaculty, setNewLabFaculty] = useState('')
-  const [newLabDescription, setNewLabDescription] = useState('')
-  const [newLabPalette, setNewLabPalette] = useState<LabPalette>('ocean')
-  const [newLabPartnerships, setNewLabPartnerships] = useState(true)
-  const [newLabResources, setNewLabResources] = useState<LabResource[]>(DEFAULT_LAB_RESOURCES)
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [message, setMessage] = useState('')
   const [messageKind, setMessageKind] = useState<'error' | 'info'>('error')
   const [submitting, setSubmitting] = useState(false)
-
-  useEffect(() => {
-    if (!db || mode !== 'signup') return
-    let active = true
-    void getDocs(query(collection(db, 'laboratories'), where('status', '==', 'approved')))
-      .then((snap) => {
-        if (!active || snap.empty) return
-        const loaded = snap.docs.map((item) => ({ ...item.data(), id: item.id }) as Laboratory)
-        const merged = [...LABORATORIES]
-        loaded.forEach((lab) => {
-          const idx = merged.findIndex((m) => m.id === lab.id)
-          if (idx >= 0) merged[idx] = lab
-          else merged.push(lab)
-        })
-        setAvailableLabs(merged)
-      })
-      .catch(() => {
-        // Fallback to default laboratories
-      })
-    return () => { active = false }
-  }, [mode])
-
-  const toggleRequestedLab = (labId: LabId) => {
-    setRequestedLabs((prev) => (
-      prev.includes(labId)
-        ? (prev.length > 1 ? prev.filter((item) => item !== labId) : prev)
-        : [...prev, labId]
-    ))
-  }
-
-  const toggleNewLabResource = (resId: LabResource) => {
-    setNewLabResources((prev) => (
-      prev.includes(resId)
-        ? (prev.length > 1 ? prev.filter((item) => item !== resId) : prev)
-        : [...prev, resId]
-    ))
-  }
 
   const requestedRole = affiliation === 'professor' ? 'professor' : 'aluno'
 
@@ -94,16 +47,6 @@ export function Login() {
         return
       }
 
-      const newLabSlug = newLabCode.trim().toLowerCase().replace(/[^a-z0-9-]/g, '')
-      if (signupLabMode === 'new') {
-        if (!newLabSlug || !newLabName.trim() || !newLabFaculty.trim()) {
-          setSubmitting(false)
-          setMessage('Preencha a sigla, nome e faculdade do novo laboratório.')
-          return
-        }
-      }
-      const targetLabs = signupLabMode === 'new' ? [newLabSlug] : requestedLabs
-
       let user: Awaited<ReturnType<typeof createUserWithEmailAndPassword>>['user'] | null = null
       let requestCreated = false
       try {
@@ -111,22 +54,6 @@ export function Login() {
         const newUser = credential.user
         if (!newUser.email) throw new Error('A conta Firebase não contém um endereço de e-mail.')
         user = newUser
-        if (signupLabMode === 'new') {
-          await setDoc(doc(db, 'laboratories', newLabSlug), {
-            id: newLabSlug,
-            code: newLabCode.trim().toUpperCase(),
-            name: newLabName.trim(),
-            faculty: newLabFaculty.trim(),
-            short_description: newLabDescription.trim() || 'Laboratório de pesquisa e inovação',
-            accepts_partnerships: newLabPartnerships,
-            resources: newLabResources,
-            palette: newLabPalette,
-            owner_uid: newUser.uid,
-            status: 'pending',
-            created_at: new Date().toISOString(),
-            created_by: newUser.uid,
-          })
-        }
         const requestRef = doc(collection(db, 'access_requests'), newUser.uid)
         await runTransaction(db, async (transaction) => {
           transaction.set(requestRef, {
@@ -136,34 +63,16 @@ export function Login() {
             email: newUser.email,
             account_role: requestedRole,
             affiliation,
-            labs: targetLabs,
+            requested_affiliation: affiliation,
+            labs: [],
             status: 'pending',
             created_at: new Date().toISOString(),
           })
         })
         requestCreated = true
-        try {
-          await addDoc(collection(db, 'notifications'), {
-            type: 'access_request',
-            lab_id: targetLabs[0] ?? 'lar',
-            title: `Novo pedido de cadastro (${getAffiliationLabel(affiliation, requestedRole)})`,
-            message: signupLabMode === 'new'
-              ? `${fullName.trim()} solicitou criação do lab ${newLabCode.trim().toUpperCase()} (${newLabFaculty.trim()}).`
-              : `${fullName.trim()} (${newUser.email}) solicitou acesso aos laboratórios: ${targetLabs.map((id) => id.toUpperCase()).join(', ')}.`,
-            actor_uid: newUser.uid,
-            actor_name: fullName.trim(),
-            actor_email: newUser.email,
-            target_uid: null,
-            target_tab: 'access',
-            read_by: [],
-            created_at: new Date().toISOString(),
-          })
-        } catch {
-          // Notification write is best-effort during signup
-        }
         await sendEmailVerification(newUser)
         setMessageKind('info')
-        setMessage('Solicitação criada. Confirme seu e-mail e aguarde a aprovação do acesso.')
+        setMessage('Conta criada! Confirme seu e-mail e faça login para explorar a Rede de Laboratórios ou criar seu laboratório.')
       } catch (signupError) {
         if (user && !requestCreated && auth.currentUser?.uid === user.uid && !user.emailVerified) {
           try {
@@ -296,100 +205,9 @@ export function Login() {
                     </select>
                   </label>
                 </div>
-                <div className="login-labs-picker">
-                  <span>Vínculo com laboratório</span>
-                  <div className="lab-toggle-pills">
-                    <button
-                      type="button"
-                      className={`lab-toggle-pill ${signupLabMode === 'existing' ? 'active' : ''}`}
-                      onClick={() => setSignupLabMode('existing')}
-                    >
-                      Entrar em lab existente
-                    </button>
-                    <button
-                      type="button"
-                      className={`lab-toggle-pill ${signupLabMode === 'new' ? 'active' : ''}`}
-                      onClick={() => setSignupLabMode('new')}
-                    >
-                      Montar novo laboratório
-                    </button>
-                  </div>
-                </div>
-                {signupLabMode === 'existing' ? (
-                  <div className="login-labs-picker">
-                    <span>Laboratórios disponíveis</span>
-                    <div className="lab-toggle-pills">
-                      {availableLabs.map((lab) => {
-                        const active = requestedLabs.includes(lab.id)
-                        return (
-                          <button
-                            key={lab.id}
-                            type="button"
-                            className={`lab-toggle-pill ${active ? 'active' : ''}`}
-                            onClick={() => toggleRequestedLab(lab.id)}
-                            title={lab.faculty ? `${lab.name} (${lab.faculty})` : lab.name}
-                          >
-                            {lab.code}
-                          </button>
-                        )
-                      })}
-                    </div>
-                  </div>
-                ) : (
-                  <div className="signup-new-lab-box">
-                    <div className="login-form-row">
-                      <label>
-                        Sigla do lab
-                        <input value={newLabCode} onChange={(event) => setNewLabCode(event.target.value)} placeholder="Ex.: LABIOT" maxLength={16} required />
-                      </label>
-                      <label>
-                        Faculdade / Unidade
-                        <input value={newLabFaculty} onChange={(event) => setNewLabFaculty(event.target.value)} placeholder="Ex.: FANAT · UERN" maxLength={100} required />
-                      </label>
-                    </div>
-                    <label>
-                      Nome do laboratório
-                      <input value={newLabName} onChange={(event) => setNewLabName(event.target.value)} placeholder="Ex.: Laboratório de IoT Aplicada" maxLength={120} required />
-                    </label>
-                    <label>
-                      Detalhes e foco de pesquisa
-                      <input value={newLabDescription} onChange={(event) => setNewLabDescription(event.target.value)} placeholder="Linhas de pesquisa, equipamentos e objetivos..." maxLength={240} />
-                    </label>
-                    <div className="login-form-row">
-                      <label>
-                        Cor do laboratório
-                        <select value={newLabPalette} onChange={(event) => setNewLabPalette(event.target.value as LabPalette)}>
-                          <option value="ocean">Azul</option>
-                          <option value="emerald">Verde</option>
-                          <option value="violet">Roxo</option>
-                        </select>
-                      </label>
-                      <label className="reservation-finish-spool" style={{ alignSelf: 'end', paddingBottom: 8 }}>
-                        <input type="checkbox" checked={newLabPartnerships} onChange={(event) => setNewLabPartnerships(event.target.checked)} />
-                        Aceita parcerias
-                      </label>
-                    </div>
-                    <div className="login-labs-picker">
-                      <span>Recursos disponíveis no laboratório</span>
-                      <div className="lab-toggle-pills">
-                        {LAB_RESOURCES.map((res) => {
-                          const active = newLabResources.includes(res.id)
-                          return (
-                            <button
-                              key={res.id}
-                              type="button"
-                              className={`lab-toggle-pill ${active ? 'active' : ''}`}
-                              onClick={() => toggleNewLabResource(res.id)}
-                              title={res.description}
-                            >
-                              {res.label}
-                            </button>
-                          )
-                        })}
-                      </div>
-                    </div>
-                  </div>
-                )}
+                <p className="modal-helper" style={{ margin: '2px 0 4px' }}>
+                  Após confirmar seu e-mail e entrar, você poderá procurar laboratórios para solicitar vínculo ou montar um novo laboratório.
+                </p>
               </>
             )}
 
@@ -432,8 +250,13 @@ export function Login() {
             {message && <div className={messageKind === 'info' ? 'login-info' : 'login-error'}>{message}</div>}
 
             <button className="primary-button login-button" disabled={submitting}>
-              {submitting ? 'Processando...' : mode === 'signup' ? 'Enviar solicitação de acesso' : 'Entrar na plataforma'}
+              {submitting ? 'Processando...' : mode === 'signup' ? 'Criar minha conta' : 'Entrar na plataforma'}
             </button>
+            {mode === 'signup' && isRecaptchaConfigured && (
+              <div className="recaptcha-badge-hint">
+                <ShieldCheck size={14} /> Protegido por reCAPTCHA v3 (Firebase App Check)
+              </div>
+            )}
           </form>
 
           <small className="login-hint">
@@ -497,12 +320,16 @@ export function PasswordChangeForm({ onClose }: { onClose: () => void }) {
 
 export function AccessRequests({
   requests,
+  joinRequests = [],
   laboratories = LABORATORIES,
   onReview,
+  onReviewJoin,
 }: {
   requests: AccessProfile[]
+  joinRequests?: LabJoinRequest[]
   laboratories?: Laboratory[]
   onReview: (request: AccessProfile, approve: boolean, labs: LabId[]) => void
+  onReviewJoin?: (request: LabJoinRequest, approve: boolean) => void
 }) {
   const [selectedLabsByReq, setSelectedLabsByReq] = useState<Record<string, LabId[]>>({})
 
@@ -520,7 +347,30 @@ export function AccessRequests({
 
   return (
     <div className="reservation-list">
-      {requests.length ? requests.map((request) => {
+      {joinRequests.map((joinReq) => (
+        <div className="reservation-card" key={`join-${joinReq.id}`}>
+          <div className="avatar">{getInitials(joinReq.full_name)}</div>
+          <div className="reservation-info">
+            <strong>{joinReq.full_name}</strong>
+            <div className="reservation-meta">
+              <span>
+                <span className="lab-badge" data-lab={joinReq.lab_id}>{joinReq.lab_id.toUpperCase()}</span>{' '}
+                {getAffiliationLabel(joinReq.affiliation, joinReq.requested_role)} · matrícula <code className="code-tag">{joinReq.matricula}</code>
+              </span>
+              <span>
+                {joinReq.creates_lab ? 'Solicitou criação de novo laboratório' : 'Solicitou vínculo ao laboratório'} · {joinReq.email}
+              </span>
+            </div>
+          </div>
+          <span className="pill reservation-pending">Vínculo pendente</span>
+          <div className="reservation-actions">
+            <button className="approve-button" onClick={() => onReviewJoin?.(joinReq, true)}><Check size={15} /> Aprovar</button>
+            <button className="reject-button" onClick={() => onReviewJoin?.(joinReq, false)}><X size={15} /> Recusar</button>
+          </div>
+        </div>
+      ))}
+
+      {requests.map((request) => {
         const chosenLabs = getLabsForRequest(request)
         return (
           <div className="reservation-card" key={request.id}>
@@ -557,7 +407,11 @@ export function AccessRequests({
             </div>
           </div>
         )
-      }) : <Empty text="Nenhuma solicitação de acesso pendente no momento." />}
+      })}
+
+      {requests.length === 0 && joinRequests.length === 0 && (
+        <Empty text="Nenhuma solicitação de acesso ou vínculo pendente no momento." />
+      )}
     </div>
   )
 }

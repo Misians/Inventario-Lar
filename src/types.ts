@@ -111,6 +111,7 @@ export type AccessProfile = {
   email: string
   account_role: Role
   affiliation?: AffiliationType
+  requested_affiliation?: AffiliationType
   status: 'pending' | 'approved' | 'rejected'
   labs?: LabId[]
   created_at: string
@@ -119,6 +120,22 @@ export type AccessProfile = {
 export type Tab = 'network' | 'overview' | 'equipment' | 'history' | 'printer' | 'reports' | 'access' | 'settings' | 'users' | 'projects' | 'notifications'
 
 export type NotificationType = 'loan_created' | 'printer_reservation' | 'access_request'
+
+export type LabJoinRequest = {
+  id: string
+  uid: string
+  full_name: string
+  email: string
+  matricula: string
+  lab_id: LabId
+  affiliation: AffiliationType
+  requested_role: 'aluno' | 'professor'
+  creates_lab?: boolean
+  status: 'pending' | 'approved' | 'rejected'
+  created_at: string
+  reviewed_by?: string
+  reviewed_at?: string
+}
 
 export type AppNotification = {
   id: string

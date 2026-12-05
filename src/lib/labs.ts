@@ -100,10 +100,12 @@ export function getItemLabId(labId?: string | null): LabId {
 }
 
 /**
- * Returns the list of labs a user belongs to, defaulting legacy profiles to ['lar'].
+ * Returns the list of labs a user belongs to.
+ * Legacy profiles without a `labs` field default to ['lar'], while explicit [] stays [].
  */
 export function getUserLabs(profile?: { labs?: LabId[] } | null): LabId[] {
-  return profile?.labs && profile.labs.length > 0 ? profile.labs : [DEFAULT_LAB_ID]
+  if (!profile) return []
+  return Array.isArray(profile.labs) ? profile.labs : [DEFAULT_LAB_ID]
 }
 
 /**

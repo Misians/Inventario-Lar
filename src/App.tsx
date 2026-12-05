@@ -7,7 +7,7 @@ import naoRobotImg from './assets/nao-robot.png'
 import { auth, db, isFirebaseConfigured } from './lib/firebase'
 import { generateEquipmentCode, generateUnitCodes, getEquipmentUnitCodes } from './lib/codes'
 import { LABORATORIES, LAB_RESOURCES, ensureDefaultLaboratories, getAffiliationLabel, getItemLabId, getLabInfo, getLabResources, getPaletteAccent, getUserLabs, hasLabAccess } from './lib/labs'
-import type { AccessProfile, AppNotification, Equipment, FilamentStock, LabId, LabPalette, LabResource, Laboratory, Loan, Reservation, ReservationFilamentItem, Role, Tab, UiPreferences } from './types'
+import type { AccessProfile, AppNotification, Equipment, FilamentStock, LabId, LabJoinRequest, LabPalette, LabResource, Laboratory, Loan, Reservation, ReservationFilamentItem, Role, Tab, UiPreferences } from './types'
 import { EquipmentTable } from './components/EquipmentTable'
 import { AccessRequests, AccessStatus, Login, Modal, Nav, PasswordChangeForm, SectionHeading, Stat, UernLogo } from './components/ui'
 import { getInitials } from './utils/format'
@@ -115,31 +115,37 @@ function App() {
       const request = { ...requestSnapshot.data(), id: requestSnapshot.id } as AccessProfile
       setAccessRequest(request)
 
-      if (request.status === 'approved' && currentUser.emailVerified) {
+      if ((request.status === 'approved' || (request.status === 'pending' && Array.isArray(request.labs) && request.labs.length === 0)) && currentUser.emailVerified) {
+        const isInitialUnlinked = request.status === 'pending'
         const matriculaRef = doc(firestore, 'matriculas', request.matricula)
         const newProfile: AccessProfile = {
           id: currentUser.uid,
           matricula: request.matricula,
           full_name: request.full_name,
           email: request.email,
-          account_role: request.account_role,
+          account_role: isInitialUnlinked ? 'aluno' : request.account_role,
           affiliation: request.affiliation ?? (request.account_role === 'professor' ? 'professor' : 'bolsista'),
-          labs: getUserLabs(request),
+          requested_affiliation: request.requested_affiliation ?? request.affiliation,
+          labs: isInitialUnlinked ? [] : getUserLabs(request),
           status: 'approved',
           created_at: request.created_at,
         }
-        stage = `criando profiles/${currentUser.uid} a partir da solicitação aprovada e da matrícula`
-        await runTransaction(firestore, async (transaction) => {
-          const [currentRequest, matriculaSnapshot] = await Promise.all([
-            transaction.get(requestRef),
-            transaction.get(matriculaRef),
-          ])
-          if (!currentRequest.exists() || currentRequest.data().status !== 'approved'
-            || !matriculaSnapshot.exists() || matriculaSnapshot.data().uid !== currentUser.uid) {
-            throw new Error('A solicitação aprovada ou a matrícula não corresponde à conta.')
-          }
-          transaction.set(profileRef, newProfile)
-        })
+        stage = `criando profiles/${currentUser.uid}`
+        if (isInitialUnlinked) {
+          await setDoc(profileRef, newProfile)
+        } else {
+          await runTransaction(firestore, async (transaction) => {
+            const [currentRequest, matriculaSnapshot] = await Promise.all([
+              transaction.get(requestRef),
+              transaction.get(matriculaRef),
+            ])
+            if (!currentRequest.exists() || currentRequest.data().status !== 'approved'
+              || !matriculaSnapshot.exists() || matriculaSnapshot.data().uid !== currentUser.uid) {
+              throw new Error('A solicitação aprovada ou a matrícula não corresponde à conta.')
+            }
+            transaction.set(profileRef, newProfile)
+          })
+        }
         setProfile(newProfile)
         setAccessRequest(null)
         try {
@@ -155,7 +161,7 @@ function App() {
                 email: newProfile.email,
                 account_role: newProfile.account_role,
                 affiliation: newProfile.affiliation ?? (newProfile.account_role === 'professor' ? 'professor' : 'bolsista'),
-                labs: newProfile.labs ?? ['lar'],
+                labs: newProfile.labs ?? [],
                 status: 'approved',
               })
             }
@@ -231,9 +237,12 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
   const [filamentStock, setFilamentStock] = useState<FilamentStock[]>([])
   const [teachers, setTeachers] = useState<AccessProfile[]>([])
   const [accessRequests, setAccessRequests] = useState<AccessProfile[]>([])
+  const [joinRequests, setJoinRequests] = useState<LabJoinRequest[]>([])
+  const [myJoinRequests, setMyJoinRequests] = useState<LabJoinRequest[]>([])
   const [notifications, setNotifications] = useState<AppNotification[]>([])
   const [laboratories, setLaboratories] = useState<Laboratory[]>(LABORATORIES)
   const userLabs = useMemo(() => (role === 'administrador' ? laboratories.map((lab) => lab.id) : getUserLabs(profile)), [profile, role, laboratories])
+  const hasAnyLab = userLabs.length > 0
   const [activeLab, setActiveLab] = useState<LabId>(() => userLabs[0] ?? 'lar')
   const [pendingLabSwitch, setPendingLabSwitch] = useState<LabId | null>(null)
   const [labMenuOpen, setLabMenuOpen] = useState(false)
@@ -294,8 +303,8 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
   })
 
   useEffect(() => {
-    if (!userLabs.includes(activeLab)) {
-      setActiveLab(userLabs[0] ?? 'lar')
+    if (userLabs.length > 0 && !userLabs.includes(activeLab)) {
+      setActiveLab(userLabs[0])
     }
   }, [userLabs, activeLab])
 
@@ -321,34 +330,9 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
     if (!db) return
     try {
       await ensureDefaultLaboratories(db).catch(() => null)
-      const equipmentQuery = query(collection(db, 'equipment'), where('lab_id', '==', activeLab))
-      const loansQuery = role === 'aluno'
-        ? query(collection(db, 'loans'), where('borrower_id', '==', profile.id), where('lab_id', '==', activeLab))
-        : query(collection(db, 'loans'), where('lab_id', '==', activeLab))
-      const reservationsQuery = role === 'aluno'
-        ? query(collection(db, 'printer_reservations'), where('user_id', '==', profile.id), where('lab_id', '==', activeLab))
-        : query(collection(db, 'printer_reservations'), where('lab_id', '==', activeLab))
-      const filamentQuery = query(collection(db, 'filament_stock'), where('lab_id', '==', activeLab))
-      const notificationsQuery = query(collection(db, 'notifications'), where('lab_id', '==', activeLab))
-
-      const [labsSnapshot, equipmentSnapshot, loansSnapshot, reservationsSnapshot, filamentSnapshot, teachersSnapshot, requestsSnapshot, notificationsSnapshot] = await Promise.all([
+      const [labsSnapshot, myJoinsSnapshot] = await Promise.all([
         getDocs(collection(db, 'laboratories')).catch(() => null),
-        getDocs(equipmentQuery),
-        getDocs(loansQuery),
-        getDocs(reservationsQuery),
-        getDocs(filamentQuery),
-        getDocs(query(collection(db, 'profiles'), where('account_role', '==', 'professor'), where('status', '==', 'approved'), orderBy('full_name'))),
-        canManage
-          ? getDocs(query(
-            collection(db, 'access_requests'),
-            where('account_role', '==', role === 'professor' ? 'aluno' : 'professor'),
-            where('status', '==', 'pending'),
-            orderBy('created_at'),
-          ))
-          : Promise.resolve(null),
-        canManage
-          ? getDocs(notificationsQuery).catch(() => null)
-          : Promise.resolve(null),
+        getDocs(query(collection(db, 'lab_join_requests'), where('uid', '==', profile.id))).catch(() => null),
       ])
 
       if (labsSnapshot && !labsSnapshot.empty) {
@@ -363,6 +347,51 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
         })
         setLaboratories(mergedLabs)
       }
+      setMyJoinRequests(myJoinsSnapshot?.docs.map((item) => ({ ...item.data(), id: item.id }) as LabJoinRequest) || [])
+
+      if (!hasAnyLab) {
+        setEquipment([])
+        setLoans([])
+        setReservations([])
+        setFilamentStock([])
+        setAccessRequests([])
+        setJoinRequests([])
+        setNotifications([])
+        setError('')
+        return
+      }
+
+      const equipmentQuery = query(collection(db, 'equipment'), where('lab_id', '==', activeLab))
+      const loansQuery = role === 'aluno'
+        ? query(collection(db, 'loans'), where('borrower_id', '==', profile.id), where('lab_id', '==', activeLab))
+        : query(collection(db, 'loans'), where('lab_id', '==', activeLab))
+      const reservationsQuery = role === 'aluno'
+        ? query(collection(db, 'printer_reservations'), where('user_id', '==', profile.id), where('lab_id', '==', activeLab))
+        : query(collection(db, 'printer_reservations'), where('lab_id', '==', activeLab))
+      const filamentQuery = query(collection(db, 'filament_stock'), where('lab_id', '==', activeLab))
+      const notificationsQuery = query(collection(db, 'notifications'), where('lab_id', '==', activeLab))
+
+      const [equipmentSnapshot, loansSnapshot, reservationsSnapshot, filamentSnapshot, teachersSnapshot, requestsSnapshot, pendingJoinsSnapshot, notificationsSnapshot] = await Promise.all([
+        getDocs(equipmentQuery),
+        getDocs(loansQuery),
+        getDocs(reservationsQuery),
+        getDocs(filamentQuery),
+        getDocs(query(collection(db, 'profiles'), where('account_role', '==', 'professor'), where('status', '==', 'approved'), orderBy('full_name'))),
+        canManage
+          ? getDocs(query(
+            collection(db, 'access_requests'),
+            where('account_role', '==', role === 'professor' ? 'aluno' : 'professor'),
+            where('status', '==', 'pending'),
+            orderBy('created_at'),
+          ))
+          : Promise.resolve(null),
+        canManage
+          ? getDocs(query(collection(db, 'lab_join_requests'), where('status', '==', 'pending'))).catch(() => null)
+          : Promise.resolve(null),
+        canManage
+          ? getDocs(notificationsQuery).catch(() => null)
+          : Promise.resolve(null),
+      ])
 
       const byDateDesc = (a?: string, b?: string) => new Date(b ?? 0).getTime() - new Date(a ?? 0).getTime()
       const byDateAsc = (a?: string, b?: string) => new Date(a ?? 0).getTime() - new Date(b ?? 0).getTime()
@@ -389,6 +418,7 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
       )
       setTeachers(teachersSnapshot.docs.map((item) => ({ ...item.data(), id: item.id }) as AccessProfile))
       setAccessRequests(requestsSnapshot?.docs.map((item) => ({ ...item.data(), id: item.id }) as AccessProfile) || [])
+      setJoinRequests(pendingJoinsSnapshot?.docs.map((item) => ({ ...item.data(), id: item.id }) as LabJoinRequest) || [])
       setNotifications(
         (notificationsSnapshot?.docs.map((item) => ({ ...item.data(), id: item.id }) as AppNotification) || [])
           .sort((a, b) => byDateDesc(a.created_at, b.created_at)),
@@ -397,7 +427,7 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : 'Não foi possível carregar os dados.')
     }
-  }, [activeLab, canManage, profile.id, role])
+  }, [activeLab, canManage, hasAnyLab, profile.id, role, userLabs])
 
   useEffect(() => {
     const timer = window.setTimeout(() => { void loadData() }, 0)
@@ -414,6 +444,12 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
       ? accessRequests
       : accessRequests.filter((req) => getUserLabs(req).includes(activeLab))),
     [accessRequests, activeLab, role],
+  )
+  const scopedJoinRequests = useMemo(
+    () => (role === 'administrador'
+      ? joinRequests
+      : joinRequests.filter((req) => req.lab_id === activeLab)),
+    [joinRequests, activeLab, role],
   )
   const unreadNotificationsCount = useMemo(
     () => scopedNotifications.filter((item) => !item.read_by?.includes(profile.id)).length,
@@ -1010,6 +1046,33 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
     }
   }
 
+  const reviewJoinRequest = async (joinReq: LabJoinRequest, approve: boolean) => {
+    if (!db || !canManage) return
+    try {
+      await updateDoc(doc(db, 'lab_join_requests', joinReq.id), {
+        status: approve ? 'approved' : 'rejected',
+        reviewed_by: profile.id,
+        reviewed_at: new Date().toISOString(),
+      })
+      if (approve) {
+        const targetProfileSnap = await getDoc(doc(db, 'profiles', joinReq.uid))
+        const existingLabs = targetProfileSnap.exists() ? getUserLabs(targetProfileSnap.data() as AccessProfile) : []
+        const nextLabs = Array.from(new Set([...existingLabs, joinReq.lab_id]))
+        await Promise.all([
+          updateDoc(doc(db, 'profiles', joinReq.uid), { labs: nextLabs }),
+          updateDoc(doc(db, 'public_profiles', joinReq.uid), { labs: nextLabs }),
+        ])
+        if (joinReq.creates_lab) {
+          await updateDoc(doc(db, 'laboratories', joinReq.lab_id), { status: 'approved' }).catch(() => null)
+        }
+      }
+      setNotice(`Vínculo de ${joinReq.full_name} ao ${joinReq.lab_id.toUpperCase()} ${approve ? 'aprovado' : 'recusado'}.`)
+      await loadData()
+    } catch (joinReviewError) {
+      setError(joinReviewError instanceof Error ? joinReviewError.message : 'Não foi possível analisar o vínculo.')
+    }
+  }
+
   const markNotificationRead = async (notification: AppNotification) => {
     if (!db) return
     try {
@@ -1152,29 +1215,35 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
         </div>
 
         <nav>
-          <span className="nav-section-label">Operação</span>
+          <span className="nav-section-label">Rede</span>
           <Nav active={tab === 'network'} click={() => selectTab('network')} icon={<Globe size={18} />} title="Rede de Labs">Rede de Labs</Nav>
-          <Nav active={tab === 'overview'} click={() => selectTab('overview')} icon={<ClipboardList size={18} />} title="Visão geral">Visão geral</Nav>
-          {hasEquipmentLoans && (
-            <>
-              <Nav active={tab === 'equipment'} click={() => selectTab('equipment')} icon={<Package size={18} />} title="Equipamentos">Equipamentos</Nav>
-              <Nav active={tab === 'history'} click={() => selectTab('history')} icon={<ArrowDownToLine size={18} />} badge={overdue} badgeTone="danger" title="Histórico">Histórico</Nav>
-            </>
-          )}
-          {hasPrinter3d && (
-            <Nav active={tab === 'printer'} click={() => selectTab('printer')} icon={<Printer size={18} />} badge={canManage ? pendingReservationsCount : 0} badgeTone="warning" title="Impressora 3D">Impressora 3D</Nav>
-          )}
 
-          <span className="nav-section-label">Pesquisa & Gestão</span>
-          {hasProjects && (
-            <Nav active={tab === 'projects'} click={() => selectTab('projects')} icon={<FolderKanban size={18} />} title="Projetos">Projetos</Nav>
-          )}
-          <Nav active={tab === 'users'} click={() => selectTab('users')} icon={<Users size={18} />} title="Usuários">Usuários</Nav>
-          <Nav active={tab === 'reports'} click={() => selectTab('reports')} icon={<BarChart3 size={18} />} title="Relatórios">Relatórios</Nav>
-          {canManage && (
-            <Nav active={tab === 'access'} click={() => selectTab('access')} icon={<UserRoundCheck size={18} />} badge={scopedAccessRequests.length} title="Aprovar acessos">
-              Aprovar acessos
-            </Nav>
+          {hasAnyLab && (
+            <>
+              <span className="nav-section-label">Operação</span>
+              <Nav active={tab === 'overview'} click={() => selectTab('overview')} icon={<ClipboardList size={18} />} title="Visão geral">Visão geral</Nav>
+              {hasEquipmentLoans && (
+                <>
+                  <Nav active={tab === 'equipment'} click={() => selectTab('equipment')} icon={<Package size={18} />} title="Equipamentos">Equipamentos</Nav>
+                  <Nav active={tab === 'history'} click={() => selectTab('history')} icon={<ArrowDownToLine size={18} />} badge={overdue} badgeTone="danger" title="Histórico">Histórico</Nav>
+                </>
+              )}
+              {hasPrinter3d && (
+                <Nav active={tab === 'printer'} click={() => selectTab('printer')} icon={<Printer size={18} />} badge={canManage ? pendingReservationsCount : 0} badgeTone="warning" title="Impressora 3D">Impressora 3D</Nav>
+              )}
+
+              <span className="nav-section-label">Pesquisa & Gestão</span>
+              {hasProjects && (
+                <Nav active={tab === 'projects'} click={() => selectTab('projects')} icon={<FolderKanban size={18} />} title="Projetos">Projetos</Nav>
+              )}
+              <Nav active={tab === 'users'} click={() => selectTab('users')} icon={<Users size={18} />} title="Usuários">Usuários</Nav>
+              <Nav active={tab === 'reports'} click={() => selectTab('reports')} icon={<BarChart3 size={18} />} title="Relatórios">Relatórios</Nav>
+              {canManage && (
+                <Nav active={tab === 'access'} click={() => selectTab('access')} icon={<UserRoundCheck size={18} />} badge={scopedAccessRequests.length + scopedJoinRequests.length} title="Aprovar acessos">
+                  Aprovar acessos
+                </Nav>
+              )}
+            </>
           )}
         </nav>
 
@@ -1194,52 +1263,56 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
       <main className="main-content">
         <nav className="top-navbar" aria-label="Barra superior">
           <div className="top-navbar-left">
-            <div className="lab-dropdown" ref={labMenuRef}>
-              <button
-                type="button"
-                className="lab-dropdown-trigger"
-                aria-expanded={labMenuOpen}
-                aria-haspopup="listbox"
-                onClick={() => setLabMenuOpen((open) => !open)}
-              >
-                <span className="lab-dot" data-lab={activeLab} />
-                <span className="lab-dropdown-code">{activeLabInfo.code}</span>
-                <span className="lab-dropdown-name">{activeLabInfo.name}</span>
-                <ChevronDown size={15} className={`lab-dropdown-chevron ${labMenuOpen ? 'open' : ''}`} />
-              </button>
+            {hasAnyLab ? (
+              <div className="lab-dropdown" ref={labMenuRef}>
+                <button
+                  type="button"
+                  className="lab-dropdown-trigger"
+                  aria-expanded={labMenuOpen}
+                  aria-haspopup="listbox"
+                  onClick={() => setLabMenuOpen((open) => !open)}
+                >
+                  <span className="lab-dot" data-lab={activeLab} />
+                  <span className="lab-dropdown-code">{activeLabInfo.code}</span>
+                  <span className="lab-dropdown-name">{activeLabInfo.name}</span>
+                  <ChevronDown size={15} className={`lab-dropdown-chevron ${labMenuOpen ? 'open' : ''}`} />
+                </button>
 
-              {labMenuOpen && (
-                <div className="lab-dropdown-menu" role="listbox" aria-label="Laboratórios vinculados">
-                  <div className="lab-dropdown-header">Seus laboratórios</div>
-                  {userLabs.map((labId) => {
-                    const lab = getLabInfo(labId, laboratories)
-                    const isCurrent = activeLab === lab.id
-                    return (
-                      <button
-                        key={lab.id}
-                        type="button"
-                        role="option"
-                        aria-selected={isCurrent}
-                        className={`lab-dropdown-item ${isCurrent ? 'active' : ''}`}
-                        onClick={() => {
-                          setLabMenuOpen(false)
-                          if (!isCurrent) {
-                            setPendingLabSwitch(lab.id)
-                          }
-                        }}
-                      >
-                        <span className="lab-dot" data-lab={lab.id} />
-                        <div className="lab-dropdown-item-text">
-                          <strong>{lab.code}</strong>
-                          <small>{lab.name}</small>
-                        </div>
-                        {isCurrent && <Check size={15} className="lab-dropdown-check" />}
-                      </button>
-                    )
-                  })}
-                </div>
-              )}
-            </div>
+                {labMenuOpen && (
+                  <div className="lab-dropdown-menu" role="listbox" aria-label="Laboratórios vinculados">
+                    <div className="lab-dropdown-header">Seus laboratórios</div>
+                    {userLabs.map((labId) => {
+                      const lab = getLabInfo(labId, laboratories)
+                      const isCurrent = activeLab === lab.id
+                      return (
+                        <button
+                          key={lab.id}
+                          type="button"
+                          role="option"
+                          aria-selected={isCurrent}
+                          className={`lab-dropdown-item ${isCurrent ? 'active' : ''}`}
+                          onClick={() => {
+                            setLabMenuOpen(false)
+                            if (!isCurrent) {
+                              setPendingLabSwitch(lab.id)
+                            }
+                          }}
+                        >
+                          <span className="lab-dot" data-lab={lab.id} />
+                          <div className="lab-dropdown-item-text">
+                            <strong>{lab.code}</strong>
+                            <small>{lab.name}</small>
+                          </div>
+                          {isCurrent && <Check size={15} className="lab-dropdown-check" />}
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <span className="session-pill">Sem laboratório vinculado</span>
+            )}
           </div>
 
           <div className="top-navbar-right">
@@ -1336,15 +1409,18 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
         <div key={tab} className="tab-stage">
         {tab === 'network' && (
           <NetworkPage
+            profile={profile}
             laboratories={laboratories}
             userLabs={userLabs}
             activeLab={activeLab}
+            myJoinRequests={myJoinRequests}
             onEnterLab={(labId) => {
               setActiveLab(labId)
               setCategoryFilter('all')
               setOverviewCategory('all')
               setTab('overview')
             }}
+            onRefresh={() => { void loadData() }}
           />
         )}
 
@@ -1622,7 +1698,15 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
             onNavigate={(target) => selectTab(target)}
           />
         )}
-        {tab === 'access' && canManage && <AccessRequests requests={scopedAccessRequests} laboratories={laboratories} onReview={reviewAccessRequest} />}
+        {tab === 'access' && canManage && (
+          <AccessRequests
+            requests={scopedAccessRequests}
+            joinRequests={scopedJoinRequests}
+            laboratories={laboratories}
+            onReview={reviewAccessRequest}
+            onReviewJoin={(req, approve) => { void reviewJoinRequest(req, approve) }}
+          />
+        )}
         {tab === 'users' && <UsersPage canManage={canManage} activeLab={activeLab} laboratories={laboratories} />}
         {tab === 'projects' && <ProjectsPage profile={profile} canManage={canManage} activeLab={activeLab} laboratories={laboratories} />}
 

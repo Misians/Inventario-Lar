@@ -156,7 +156,7 @@ service cloud.firestore {
           'id', 'matricula', 'full_name', 'email', 'account_role', 'status', 'created_at'
         ])
         && request.resource.data.keys().hasOnly([
-          'id', 'matricula', 'full_name', 'email', 'account_role', 'affiliation', 'labs', 'status', 'created_at'
+          'id', 'matricula', 'full_name', 'email', 'account_role', 'affiliation', 'requested_affiliation', 'labs', 'status', 'created_at'
         ])
         && (!('labs' in request.resource.data) || request.resource.data.labs is list)
         && request.resource.data.id == uid
@@ -167,13 +167,19 @@ service cloud.firestore {
         && request.resource.data.status == 'approved'
         && request.resource.data.email == request.auth.token.email
         && exists(requestPath(uid))
-        && get(requestPath(uid)).data.status == 'approved'
-        && get(requestPath(uid)).data.account_role == request.resource.data.account_role
+        && (
+          (get(requestPath(uid)).data.status == 'approved'
+            && get(requestPath(uid)).data.account_role == request.resource.data.account_role
+            && exists(matriculaPath(request.resource.data.matricula))
+            && get(matriculaPath(request.resource.data.matricula)).data.uid == uid)
+          || (get(requestPath(uid)).data.status == 'pending'
+            && request.resource.data.account_role == 'aluno'
+            && ('labs' in request.resource.data)
+            && request.resource.data.labs.size() == 0)
+        )
         && get(requestPath(uid)).data.matricula == request.resource.data.matricula
         && get(requestPath(uid)).data.full_name == request.resource.data.full_name
-        && get(requestPath(uid)).data.email == request.resource.data.email
-        && exists(matriculaPath(request.resource.data.matricula))
-        && get(matriculaPath(request.resource.data.matricula)).data.uid == uid;
+        && get(requestPath(uid)).data.email == request.resource.data.email;
       allow update: if isStaff()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['labs'])
         && request.resource.data.labs is list
@@ -224,7 +230,7 @@ service cloud.firestore {
           'id', 'matricula', 'full_name', 'email', 'account_role', 'status', 'created_at'
         ])
         && request.resource.data.keys().hasOnly([
-          'id', 'matricula', 'full_name', 'email', 'account_role', 'affiliation', 'labs', 'status', 'created_at'
+          'id', 'matricula', 'full_name', 'email', 'account_role', 'affiliation', 'requested_affiliation', 'labs', 'status', 'created_at'
         ])
         && request.resource.data.id == uid
         && request.resource.data.matricula is string
@@ -556,6 +562,17 @@ service cloud.firestore {
             && request.resource.data.owner_uid == request.auth.uid));
       allow update: if isStaff()
         && (appRole() == 'administrador' || hasLabAccess(labId));
+      allow delete: if false;
+    }
+
+    match /lab_join_requests/{requestId} {
+      allow read: if signedIn()
+        && (resource.data.uid == request.auth.uid || isStaff());
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.status == 'pending';
+      allow update: if isStaff()
+        && request.resource.data.status in ['approved', 'rejected'];
       allow delete: if false;
     }
 
