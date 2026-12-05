@@ -116,7 +116,7 @@ export type AccessProfile = {
   created_at: string
 }
 
-export type Tab = 'overview' | 'equipment' | 'history' | 'printer' | 'reports' | 'access' | 'settings' | 'users' | 'projects' | 'notifications'
+export type Tab = 'network' | 'overview' | 'equipment' | 'history' | 'printer' | 'reports' | 'access' | 'settings' | 'users' | 'projects' | 'notifications'
 
 export type NotificationType = 'loan_created' | 'printer_reservation' | 'access_request'
 

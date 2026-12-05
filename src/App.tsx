@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { onAuthStateChanged, reload, sendEmailVerification, signOut } from 'firebase/auth'
 import { addDoc, arrayUnion, collection, doc, getDoc, getDocs, orderBy, query, runTransaction, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore'
-import { Accessibility, AlertCircle, ArrowDownToLine, BarChart3, Bell, CalendarDays, Check, ChevronDown, ClipboardList, Download, FileText, FolderKanban, Lightbulb, LogOut, Mail, Menu, Moon, Package, PanelLeftClose, PanelLeftOpen, Plus, Printer, Search, Settings, Settings2, ShieldCheck, Sun, UserRoundCheck, Users, X } from 'lucide-react'
+import { Accessibility, AlertCircle, ArrowDownToLine, BarChart3, Bell, CalendarDays, Check, ChevronDown, ClipboardList, Download, FileText, FolderKanban, Globe, Lightbulb, LogOut, Mail, Menu, Moon, Package, PanelLeftClose, PanelLeftOpen, Plus, Printer, Search, Settings, Settings2, ShieldCheck, Sun, UserRoundCheck, Users, X } from 'lucide-react'
 import naoRobotImg from './assets/nao-robot.png'
 import { auth, db, isFirebaseConfigured } from './lib/firebase'
 import { generateEquipmentCode, generateUnitCodes, getEquipmentUnitCodes } from './lib/codes'
@@ -12,6 +12,7 @@ import { EquipmentTable } from './components/EquipmentTable'
 import { AccessRequests, AccessStatus, Login, Modal, Nav, PasswordChangeForm, SectionHeading, Stat, UernLogo } from './components/ui'
 import { getInitials } from './utils/format'
 import { HistoryPage } from './pages/HistoryPage'
+import { NetworkPage } from './pages/NetworkPage'
 import { NotificationsPage } from './pages/NotificationsPage'
 import { PrinterPage } from './pages/PrinterPage'
 import { ReportsPage } from './pages/ReportsPage'
@@ -237,7 +238,7 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
   const [pendingLabSwitch, setPendingLabSwitch] = useState<LabId | null>(null)
   const [labMenuOpen, setLabMenuOpen] = useState(false)
   const labMenuRef = useRef<HTMLDivElement | null>(null)
-  const [tab, setTab] = useState<Tab>('overview')
+  const [tab, setTab] = useState<Tab>('network')
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     try {
@@ -1093,6 +1094,7 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
   )
 
   const titles: Record<Tab, { title: string; subtitle: string }> = {
+    network: { title: 'Rede de laboratórios', subtitle: 'Explore laboratórios da sua instituição e de outras faculdades, projetos em destaque e parcerias.' },
     overview: { title: 'Visão geral', subtitle: `Resumo em tempo real de equipamentos, empréstimos e atividades (${activeLabInfo.code}).` },
     equipment: { title: 'Equipamentos', subtitle: 'Consulte o catálogo, laboratório responsável e registre movimentações.' },
     history: { title: 'Histórico de movimentações', subtitle: 'Rastreabilidade completa de retiradas, previsões e devoluções.' },
@@ -1151,6 +1153,7 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
 
         <nav>
           <span className="nav-section-label">Operação</span>
+          <Nav active={tab === 'network'} click={() => selectTab('network')} icon={<Globe size={18} />} title="Rede de Labs">Rede de Labs</Nav>
           <Nav active={tab === 'overview'} click={() => selectTab('overview')} icon={<ClipboardList size={18} />} title="Visão geral">Visão geral</Nav>
           {hasEquipmentLoans && (
             <>
@@ -1309,7 +1312,7 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
 
           <div className="workspace-header-right">
             <div className="workspace-cta-row">
-              {tab === 'access' || tab === 'settings' || tab === 'users' || tab === 'projects' || tab === 'history' || tab === 'notifications' ? null : tab === 'reports' ? (
+              {tab === 'network' || tab === 'access' || tab === 'settings' || tab === 'users' || tab === 'projects' || tab === 'history' || tab === 'notifications' ? null : tab === 'reports' ? (
                 <div className="report-actions">
                   <button className="secondary-button" onClick={() => exportCsv(equipment, loans, reservations)}><Download size={16} /> Exportar CSV</button>
                   <button className="primary-button" onClick={() => exportPdf(equipment, loans, reservations)}><FileText size={16} /> Gerar PDF</button>
@@ -1331,6 +1334,20 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
         {notice && <div className="success-note"><Check size={17} /><span>{notice}</span><button onClick={() => setNotice('')} aria-label="Fechar aviso"><X size={15} /></button></div>}
 
         <div key={tab} className="tab-stage">
+        {tab === 'network' && (
+          <NetworkPage
+            laboratories={laboratories}
+            userLabs={userLabs}
+            activeLab={activeLab}
+            onEnterLab={(labId) => {
+              setActiveLab(labId)
+              setCategoryFilter('all')
+              setOverviewCategory('all')
+              setTab('overview')
+            }}
+          />
+        )}
+
         {tab === 'overview' && (
           <>
             <section className="lab-hero" data-lab={activeLab}>
