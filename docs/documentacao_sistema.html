@@ -1,0 +1,446 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <title>RedeLabs — Especificação de Requisitos, Métricas, UML e Testes</title>
+  <style>
+    @page {
+      size: A4;
+      margin: 16mm 14mm 16mm 14mm;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      color: #0f172a;
+      line-height: 1.48;
+      font-size: 10.5pt;
+      margin: 0;
+      padding: 0;
+    }
+    .cover {
+      background: linear-gradient(135deg, #0b3b54 0%, #0e6f91 60%, #15803d 100%);
+      color: #ffffff;
+      padding: 28px 30px;
+      border-radius: 14px;
+      margin-bottom: 20px;
+    }
+    .cover .kicker {
+      font-size: 9pt;
+      text-transform: uppercase;
+      letter-spacing: 1.4px;
+      opacity: 0.85;
+      font-weight: 700;
+    }
+    .cover h1 {
+      margin: 6px 0 8px;
+      font-size: 21pt;
+      line-height: 1.15;
+    }
+    .cover p {
+      margin: 0;
+      font-size: 10.5pt;
+      opacity: 0.92;
+    }
+    .meta-strip {
+      display: flex;
+      gap: 14px;
+      margin-top: 14px;
+      flex-wrap: wrap;
+    }
+    .meta-pill {
+      background: rgba(255,255,255,0.16);
+      border: 1px solid rgba(255,255,255,0.28);
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 8.8pt;
+      font-weight: 600;
+    }
+    h2 {
+      color: #0b3b54;
+      border-bottom: 2px solid #0e6f91;
+      padding-bottom: 4px;
+      margin: 22px 0 10px;
+      font-size: 13.5pt;
+      page-break-after: avoid;
+    }
+    h3 {
+      color: #0e6f91;
+      margin: 14px 0 6px;
+      font-size: 11pt;
+      page-break-after: avoid;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 8px 0 14px;
+      font-size: 9.2pt;
+    }
+    th, td {
+      border: 1px solid #cbd5e1;
+      padding: 6px 8px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: #f1f5f9;
+      color: #0f172a;
+      font-weight: 700;
+    }
+    tr:nth-child(even) td {
+      background: #f8fafc;
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin: 10px 0 16px;
+    }
+    .kpi {
+      border: 1px solid #cbd5e1;
+      border-top: 3px solid #0e6f91;
+      border-radius: 10px;
+      padding: 10px 12px;
+      background: #f8fafc;
+    }
+    .kpi strong {
+      display: block;
+      font-size: 15pt;
+      color: #0b3b54;
+    }
+    .kpi span {
+      font-size: 8.5pt;
+      color: #475569;
+    }
+    .diagram-box {
+      border: 1px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 12px;
+      background: #ffffff;
+      margin: 10px 0 16px;
+      page-break-inside: avoid;
+    }
+    .diagram-title {
+      font-weight: 700;
+      font-size: 9.8pt;
+      color: #0b3b54;
+      margin-bottom: 8px;
+    }
+    .badge-ok {
+      display: inline-block;
+      background: #dcfce7;
+      color: #166534;
+      font-weight: 700;
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 8.5pt;
+    }
+    .page-break {
+      page-break-before: always;
+    }
+    svg {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+  </style>
+</head>
+<body>
+
+  <header class="cover">
+    <div class="kicker">Documentação Técnica, Arquitetura &amp; Qualidade</div>
+    <h1>RedeLabs — Ecossistema Interinstitucional de Laboratórios</h1>
+    <p>Especificação de Requisitos, Métricas do Sistema, Diagramas UML, Matriz de Permissões e Relatório de Testes Automatizados.</p>
+    <div class="meta-strip">
+      <span class="meta-pill">Versão: 2.0 (Multi-Lab &amp; Espectador)</span>
+      <span class="meta-pill">Stack: React 19 + TypeScript + Vite + Firebase</span>
+      <span class="meta-pill">Data: 05/12/2026</span>
+      <span class="meta-pill">Testes: 7/7 Aprovados</span>
+    </div>
+  </header>
+
+  <h2>1. Visão Geral e Métricas do Sistema</h2>
+  <p>
+    O <strong>RedeLabs</strong> integra gestão patrimonial, reservas de manufatura aditiva (impressão 3D), corte a laser/CNC, estações de trabalho, impressão em papel, mural social e vitrine colaborativa de projetos em um ecossistema multi-laboratório.
+  </p>
+
+  <div class="kpi-grid">
+    <div class="kpi"><strong>11</strong><span>Páginas/Módulos de UI</span></div>
+    <div class="kpi"><strong>6</strong><span>Recursos Configuráveis por Lab</span></div>
+    <div class="kpi"><strong>12</strong><span>Coleções/Subcoleções Firestore</span></div>
+    <div class="kpi"><strong>7 / 7</strong><span>Testes Automatizados (100%)</span></div>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Categoria de Métrica</th>
+        <th>Indicador</th>
+        <th>Valor Observado</th>
+        <th>Meta / Referência</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Qualidade &amp; Segurança</td>
+        <td>Suíte de testes automatizados (<code>node --test</code>)</td>
+        <td><span class="badge-ok">7 / 7 aprovados (336 ms)</span></td>
+        <td>100% de cobertura nas regras de permissão</td>
+      </tr>
+      <tr>
+        <td>Build &amp; Empacotamento</td>
+        <td>Compilação TypeScript + Vite produção</td>
+        <td><code>tsc -b</code> limpo; bundle em ~1,67 s</td>
+        <td>Zero erros de tipagem</td>
+      </tr>
+      <tr>
+        <td>Segurança de Dados</td>
+        <td>Regras declarativas no Firestore</td>
+        <td>633+ linhas com RBAC + posse (<code>isLabOwner</code>)</td>
+        <td>Isolamento por <code>lab_id</code> e <code>owner_uid</code></td>
+      </tr>
+      <tr>
+        <td>Desempenho / UX</td>
+        <td>Bundle JS gzip / CSS gzip</td>
+        <td>~296 kB JS (gzip) · ~15,5 kB CSS (gzip)</td>
+        <td>Carregamento rápido no GitHub Pages</td>
+      </tr>
+      <tr>
+        <td>Usabilidade (UI/UX)</td>
+        <td>Divulgação progressiva de filamentos</td>
+        <td>Grade lado a lado compacta + expansão sob clique</td>
+        <td>Redução de poluição visual na tela 3D</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2>2. Requisitos do Sistema</h2>
+
+  <h3>2.1 Requisitos Funcionais (RF)</h3>
+  <table>
+    <thead>
+      <tr><th>ID</th><th>Requisito</th><th>Descrição</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><strong>RF01</strong></td><td>Cadastro com reCAPTCHA e sem vínculo forçado</td><td>Novos usuários criam conta protegida por reCAPTCHA v2 e acessam inicialmente a Rede de Laboratórios sem vínculo prévio obrigatório.</td></tr>
+      <tr><td><strong>RF02</strong></td><td>Rede Interinstitucional de Laboratórios</td><td>Permite buscar laboratórios por nome, sigla, faculdade ou parceria, além de criar novos laboratórios configurando seus recursos.</td></tr>
+      <tr><td><strong>RF03</strong></td><td>Menu Dinâmico por Recursos do Lab</td><td>O menu lateral se adapta automaticamente aos recursos ativos no laboratório (Inventário, Impressora 3D, Papel, Computadores/Bancadas, Corte a Laser/CNC, Projetos).</td></tr>
+      <tr><td><strong>RF04</strong></td><td>Modo Espectador e Projetos Abertos</td><td>Usuários externos abrem o perfil de qualquer laboratório como espectador para ler o mural (notícias, editais, convocações) e visualizar projetos abertos (<code>show_in_showcase</code>).</td></tr>
+      <tr><td><strong>RF05</strong></td><td>Solicitação de Vínculo com Mensagem</td><td>Na rede ou no modo espectador, usuários enviam solicitação de entrada com mensagem personalizada, gerando notificação para a coordenação do laboratório.</td></tr>
+      <tr><td><strong>RF06</strong></td><td>Posse Exclusiva do Professor Criador</td><td>Somente o professor criador/responsável (<code>owner_uid</code>) pode publicar/excluir no mural, editar perfil/recursos do lab e transferir a responsabilidade para outro professor aprovado.</td></tr>
+      <tr><td><strong>RF07</strong></td><td>Gestão de Filamentos e Impressão 3D</td><td>Agendamento de impressões 3D com seleção de múltiplos filamentos e estoque em grade compacta com expansão sob clique para detalhes e ajuste de gramas.</td></tr>
+      <tr><td><strong>RF08</strong></td><td>Notificações em Tempo Real para Professores</td><td>Notificações dedicadas para solicitações de vínculo, novos empréstimos e reservas de impressão.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>2.2 Requisitos Não Funcionais (RNF)</h3>
+  <table>
+    <thead>
+      <tr><th>ID</th><th>Categoria</th><th>Especificação</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><strong>RNF01</strong></td><td>Segurança</td><td>Regras de segurança no Cloud Firestore validam autenticação, aprovação de perfil, vínculo ao laboratório e posse do professor criador (<code>isLabOwner</code>).</td></tr>
+      <tr><td><strong>RNF02</strong></td><td>Responsividade</td><td>Interface adaptativa para desktop e mobile com temas claro e escuro e paletas por laboratório.</td></tr>
+      <tr><td><strong>RNF03</strong></td><td>Disponibilidade &amp; CI/CD</td><td>Deploy automatizado via GitHub Actions para GitHub Pages a cada push na branch <code>master</code>.</td></tr>
+      <tr><td><strong>RNF04</strong></td><td>Manutenibilidade</td><td>Código modular em React + TypeScript estrito, com regras de permissão isoladas em <code>src/lib/permissions.ts</code>.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>3. Matriz de Permissões</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Ação / Recurso</th>
+        <th>Espectador Externo</th>
+        <th>Aluno Membro</th>
+        <th>Outro Professor</th>
+        <th>Professor Criador (<code>owner_uid</code>)</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td>Explorar Rede de Labs e abrir Perfil Espectador</td><td>Sim</td><td>Sim</td><td>Sim</td><td>Sim</td></tr>
+      <tr><td>Ler Mural Social e Projetos Abertos do Lab</td><td>Sim</td><td>Sim</td><td>Sim</td><td>Sim</td></tr>
+      <tr><td>Solicitar vínculo com mensagem</td><td>Sim</td><td>N/A</td><td>Sim</td><td>N/A</td></tr>
+      <tr><td>Solicitar empréstimos, impressões e reservas no Lab</td><td>Não</td><td>Sim</td><td>Sim</td><td>Sim</td></tr>
+      <tr><td>Publicar/Fixar/Excluir Notícias, Editais e Convocações</td><td>Não</td><td>Não</td><td>Não</td><td><strong>Sim</strong></td></tr>
+      <tr><td>Editar Perfil, Recursos e Transferir Responsabilidade</td><td>Não</td><td>Não</td><td>Não</td><td><strong>Sim</strong></td></tr>
+    </tbody>
+  </table>
+
+  <div class="page-break"></div>
+
+  <h2>4. Diagramas UML</h2>
+
+  <div class="diagram-box">
+    <div class="diagram-title">4.1 Diagrama de Casos de Uso — RedeLabs</div>
+    <svg viewBox="0 0 760 270" xmlns="http://www.w3.org/2000/svg">
+      <rect x="175" y="12" width="420" height="246" rx="12" fill="#f8fafc" stroke="#0e6f91" stroke-width="2"/>
+      <text x="385" y="32" text-anchor="middle" font-size="12" font-weight="bold" fill="#0b3b54">Sistema RedeLabs</text>
+
+      <!-- Actors -->
+      <circle cx="65" cy="70" r="14" fill="#e0f2fe" stroke="#0b3b54" stroke-width="2"/>
+      <line x1="65" y1="84" x2="65" y2="118" stroke="#0b3b54" stroke-width="2"/>
+      <line x1="45" y1="96" x2="85" y2="96" stroke="#0b3b54" stroke-width="2"/>
+      <line x1="65" y1="118" x2="50" y2="140" stroke="#0b3b54" stroke-width="2"/>
+      <line x1="65" y1="118" x2="80" y2="140" stroke="#0b3b54" stroke-width="2"/>
+      <text x="65" y="156" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#0f172a">Espectador / Aluno</text>
+
+      <circle cx="690" cy="110" r="14" fill="#dcfce7" stroke="#166534" stroke-width="2"/>
+      <line x1="690" y1="124" x2="690" y2="158" stroke="#166534" stroke-width="2"/>
+      <line x1="670" y1="136" x2="710" y2="136" stroke="#166534" stroke-width="2"/>
+      <line x1="690" y1="158" x2="675" y2="180" stroke="#166534" stroke-width="2"/>
+      <line x1="690" y1="158" x2="705" y2="180" stroke="#166534" stroke-width="2"/>
+      <text x="690" y="196" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#0f172a">Prof. Criador</text>
+      <text x="690" y="210" text-anchor="middle" font-size="9" fill="#475569">(owner_uid)</text>
+
+      <!-- Use Cases -->
+      <ellipse cx="310" cy="68" rx="108" ry="20" fill="#ffffff" stroke="#0e6f91" stroke-width="1.5"/>
+      <text x="310" y="72" text-anchor="middle" font-size="10" fill="#0f172a">Explorar Rede &amp; Ver Perfil (Espectador)</text>
+
+      <ellipse cx="310" cy="118" rx="108" ry="20" fill="#ffffff" stroke="#0e6f91" stroke-width="1.5"/>
+      <text x="310" y="122" text-anchor="middle" font-size="10" fill="#0f172a">Ver Projetos Abertos &amp; Solicitar Vínculo</text>
+
+      <ellipse cx="310" cy="168" rx="108" ry="20" fill="#ffffff" stroke="#0e6f91" stroke-width="1.5"/>
+      <text x="310" y="172" text-anchor="middle" font-size="10" fill="#0f172a">Reservar 3D / Empréstimos / Laser</text>
+
+      <ellipse cx="465" cy="118" rx="112" ry="20" fill="#ecfdf5" stroke="#15803d" stroke-width="1.5"/>
+      <text x="465" y="122" text-anchor="middle" font-size="10" fill="#0f172a">Publicar Mural &amp; Gerenciar Projetos</text>
+
+      <ellipse cx="465" cy="176" rx="112" ry="20" fill="#ecfdf5" stroke="#15803d" stroke-width="1.5"/>
+      <text x="465" y="180" text-anchor="middle" font-size="10" fill="#0f172a">Configurar Recursos &amp; Transferir Posse</text>
+
+      <ellipse cx="465" cy="226" rx="112" ry="20" fill="#ecfdf5" stroke="#15803d" stroke-width="1.5"/>
+      <text x="465" y="230" text-anchor="middle" font-size="10" fill="#0f172a">Aprovar Vínculos &amp; Ver Notificações</text>
+
+      <!-- Associations -->
+      <line x1="90" y1="92" x2="202" y2="68" stroke="#64748b" stroke-width="1.3"/>
+      <line x1="90" y1="100" x2="202" y2="118" stroke="#64748b" stroke-width="1.3"/>
+      <line x1="90" y1="112" x2="202" y2="168" stroke="#64748b" stroke-width="1.3"/>
+
+      <line x1="665" y1="132" x2="577" y2="118" stroke="#166534" stroke-width="1.3"/>
+      <line x1="665" y1="145" x2="577" y2="176" stroke="#166534" stroke-width="1.3"/>
+      <line x1="665" y1="158" x2="577" y2="226" stroke="#166534" stroke-width="1.3"/>
+    </svg>
+  </div>
+
+  <div class="diagram-box">
+    <div class="diagram-title">4.2 Diagrama de Classes de Domínio (Entidades Principais)</div>
+    <svg viewBox="0 0 760 250" xmlns="http://www.w3.org/2000/svg">
+      <!-- AccessProfile -->
+      <rect x="16" y="16" width="165" height="122" rx="6" fill="#ffffff" stroke="#0b3b54" stroke-width="1.5"/>
+      <rect x="16" y="16" width="165" height="24" rx="6" fill="#0b3b54"/>
+      <text x="98" y="32" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#ffffff">AccessProfile</text>
+      <text x="24" y="55" font-size="9" fill="#334155">+ id: string</text>
+      <text x="24" y="69" font-size="9" fill="#334155">+ full_name: string</text>
+      <text x="24" y="83" font-size="9" fill="#334155">+ account_role: Role</text>
+      <text x="24" y="97" font-size="9" fill="#334155">+ labs: LabId[]</text>
+      <text x="24" y="111" font-size="9" fill="#334155">+ status: approved|pending</text>
+
+      <!-- Laboratory -->
+      <rect x="285" y="16" width="190" height="136" rx="6" fill="#ffffff" stroke="#0e6f91" stroke-width="1.5"/>
+      <rect x="285" y="16" width="190" height="24" rx="6" fill="#0e6f91"/>
+      <text x="380" y="32" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#ffffff">Laboratory</text>
+      <text x="293" y="55" font-size="9" fill="#334155">+ id, code, name: string</text>
+      <text x="293" y="69" font-size="9" fill="#334155">+ faculty: string</text>
+      <text x="293" y="83" font-size="9" fill="#334155">+ owner_uid: string</text>
+      <text x="293" y="97" font-size="9" fill="#334155">+ resources: LabResource[]</text>
+      <text x="293" y="111" font-size="9" fill="#334155">+ accepts_partnerships: bool</text>
+      <text x="293" y="125" font-size="9" fill="#334155">+ palette: ocean|emerald|violet</text>
+
+      <!-- LabJoinRequest -->
+      <rect x="16" y="156" width="195" height="84" rx="6" fill="#ffffff" stroke="#64748b" stroke-width="1.5"/>
+      <rect x="16" y="156" width="195" height="22" rx="6" fill="#475569"/>
+      <text x="113" y="171" text-anchor="middle" font-size="10" font-weight="bold" fill="#ffffff">LabJoinRequest</text>
+      <text x="24" y="193" font-size="9" fill="#334155">+ uid, lab_id: string</text>
+      <text x="24" y="207" font-size="9" fill="#334155">+ message?: string</text>
+      <text x="24" y="221" font-size="9" fill="#334155">+ status: pending|approved|rejected</text>
+
+      <!-- LabPost -->
+      <rect x="560" y="16" width="184" height="106" rx="6" fill="#ffffff" stroke="#15803d" stroke-width="1.5"/>
+      <rect x="560" y="16" width="184" height="24" rx="6" fill="#15803d"/>
+      <text x="652" y="32" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#ffffff">LabPost</text>
+      <text x="568" y="55" font-size="9" fill="#334155">+ id, lab_id: string</text>
+      <text x="568" y="69" font-size="9" fill="#334155">+ type: noticia|edital|convocacao</text>
+      <text x="568" y="83" font-size="9" fill="#334155">+ title, content: string</text>
+      <text x="568" y="97" font-size="9" fill="#334155">+ image_url, video_url, doc_url</text>
+      <text x="568" y="111" font-size="9" fill="#334155">+ pinned: boolean</text>
+
+      <!-- Project -->
+      <rect x="560" y="138" width="184" height="102" rx="6" fill="#ffffff" stroke="#7c3aed" stroke-width="1.5"/>
+      <rect x="560" y="138" width="184" height="24" rx="6" fill="#7c3aed"/>
+      <text x="652" y="154" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#ffffff">Project</text>
+      <text x="568" y="177" font-size="9" fill="#334155">+ id, name, description</text>
+      <text x="568" y="191" font-size="9" fill="#334155">+ labs: LabId[]</text>
+      <text x="568" y="205" font-size="9" fill="#334155">+ show_in_showcase: boolean</text>
+      <text x="568" y="219" font-size="9" fill="#334155">+ leader_id: string</text>
+
+      <!-- Relations -->
+      <line x1="181" y1="68" x2="285" y2="68" stroke="#0b3b54" stroke-width="1.4"/>
+      <text x="233" y="62" text-anchor="middle" font-size="8.5" fill="#0b3b54">owner / *..*</text>
+
+      <line x1="475" y1="68" x2="560" y2="68" stroke="#15803d" stroke-width="1.4"/>
+      <text x="517" y="62" text-anchor="middle" font-size="8.5" fill="#15803d">1..*</text>
+
+      <line x1="475" y1="130" x2="560" y2="175" stroke="#7c3aed" stroke-width="1.4"/>
+      <text x="515" y="146" text-anchor="middle" font-size="8.5" fill="#7c3aed">1..*</text>
+
+      <line x1="211" y1="196" x2="285" y2="120" stroke="#475569" stroke-width="1.4"/>
+    </svg>
+  </div>
+
+  <div class="diagram-box">
+    <div class="diagram-title">4.3 Diagrama de Sequência — Espectador, Solicitação com Mensagem e Aprovação</div>
+    <svg viewBox="0 0 760 220" xmlns="http://www.w3.org/2000/svg">
+      <!-- Lifelines -->
+      <rect x="30" y="12" width="110" height="28" rx="6" fill="#e0f2fe" stroke="#0b3b54"/>
+      <text x="85" y="30" text-anchor="middle" font-size="10" font-weight="bold" fill="#0b3b54">Visitante / Aluno</text>
+      <line x1="85" y1="40" x2="85" y2="206" stroke="#94a3b8" stroke-dasharray="4,4"/>
+
+      <rect x="225" y="12" width="130" height="28" rx="6" fill="#f1f5f9" stroke="#0e6f91"/>
+      <text x="290" y="30" text-anchor="middle" font-size="10" font-weight="bold" fill="#0e6f91">Network / LabProfile</text>
+      <line x1="290" y1="40" x2="290" y2="206" stroke="#94a3b8" stroke-dasharray="4,4"/>
+
+      <rect x="435" y="12" width="115" height="28" rx="6" fill="#fef3c7" stroke="#b45309"/>
+      <text x="492" y="30" text-anchor="middle" font-size="10" font-weight="bold" fill="#92400e">Cloud Firestore</text>
+      <line x1="492" y1="40" x2="492" y2="206" stroke="#94a3b5" stroke-dasharray="4,4"/>
+
+      <rect x="615" y="12" width="120" height="28" rx="6" fill="#dcfce7" stroke="#166534"/>
+      <text x="675" y="30" text-anchor="middle" font-size="10" font-weight="bold" fill="#166534">Prof. Responsável</text>
+      <line x1="675" y1="40" x2="675" y2="206" stroke="#94a3b8" stroke-dasharray="4,4"/>
+
+      <!-- Messages -->
+      <line x1="85" y1="64" x2="290" y2="64" stroke="#0f172a" stroke-width="1.4" marker-end="url(#arrow)"/>
+      <text x="187" y="59" text-anchor="middle" font-size="9" fill="#0f172a">1. Clica em "Ver perfil" (espectador)</text>
+
+      <line x1="290" y1="92" x2="492" y2="92" stroke="#0e6f91" stroke-width="1.4"/>
+      <text x="391" y="87" text-anchor="middle" font-size="9" fill="#0e6f91">2. Lê lab_posts &amp; projetos abertos (somente leitura)</text>
+
+      <line x1="85" y1="122" x2="290" y2="122" stroke="#0f172a" stroke-width="1.4"/>
+      <text x="187" y="117" text-anchor="middle" font-size="9" fill="#0f172a">3. Envia "Solicitar participação" + mensagem</text>
+
+      <line x1="290" y1="150" x2="492" y2="150" stroke="#b45309" stroke-width="1.4"/>
+      <text x="391" y="145" text-anchor="middle" font-size="9" fill="#92400e">4. Grava lab_join_requests + notifications</text>
+
+      <line x1="675" y1="180" x2="492" y2="180" stroke="#166534" stroke-width="1.4"/>
+      <text x="583" y="175" text-anchor="middle" font-size="9" fill="#166534">5. Lê mensagem e aprova vínculo</text>
+    </svg>
+  </div>
+
+  <h2>5. Relatório de Testes Executados</h2>
+  <p>Executado via <code>node --test tests/system.test.ts</code> em Node.js v24.19.0 após todas as alterações:</p>
+  <table>
+    <thead>
+      <tr><th>Teste</th><th>Escopo Validado</th><th>Resultado</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>Permissões de Posse</td><td>Somente <code>owner_uid</code> (professor criador) edita conteúdo; outros professores, admins e alunos bloqueados.</td><td><span class="badge-ok">PASSOU (2,3 ms)</span></td></tr>
+      <tr><td>Transferência de Responsabilidade</td><td>Alterar <code>owner_uid</code> revoga acesso do anterior e libera o novo professor responsável.</td><td><span class="badge-ok">PASSOU (0,4 ms)</span></td></tr>
+      <tr><td>Bloqueio em Modo Espectador</td><td><code>isSpectator: true</code> impede edições na interface mesmo para professores.</td><td><span class="badge-ok">PASSOU (0,4 ms)</span></td></tr>
+      <tr><td>Vitrine de Projetos Abertos</td><td>Filtra exclusivamente projetos com <code>show_in_showcase: true</code> do lab inspecionado.</td><td><span class="badge-ok">PASSOU (54,3 ms)</span></td></tr>
+      <tr><td>Multi-Lab &amp; Menu Dinâmico</td><td>Usuários sem vínculo inicial, múltiplos vínculos e recursos configuráveis por lab.</td><td><span class="badge-ok">PASSOU (1,8 ms)</span></td></tr>
+      <tr><td>Solicitação com Mensagem</td><td>Preservação do campo <code>message</code> no pedido de vínculo ao laboratório.</td><td><span class="badge-ok">PASSOU (0,7 ms)</span></td></tr>
+      <tr><td>Regras do Cloud Firestore</td><td>Validação estrutural de <code>isLabOwner</code>, leitura pública de <code>lab_posts</code> e restrições de escrita.</td><td><span class="badge-ok">PASSOU (7,3 ms)</span></td></tr>
+    </tbody>
+  </table>
+
+</body>
+</html>

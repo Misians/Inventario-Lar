@@ -1920,3 +1920,59 @@
   line-height: 1.5;
   color: var(--ink-secondary);
 }
+
+/* =========================================================
+   IDENTIDADE VISUAL REFINADA — COESÃO, ELEVAÇÃO E FOCO
+   ========================================================= */
+
+.network-card,
+.social-post-card,
+.settings-card,
+.stat-card {
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.network-card:hover,
+.social-post-card:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--line));
+  box-shadow: 0 12px 28px color-mix(in srgb, var(--accent) 10%, rgba(15, 23, 42, 0.08));
+}
+
+.network-banner,
+.lab-hero,
+.social-lab-cover {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--line));
+  box-shadow: 0 16px 36px color-mix(in srgb, var(--accent) 12%, rgba(10, 28, 42, 0.08));
+}
+
+.filter-pill {
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+
+.filter-pill:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+}
+
+.filter-pill.active {
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 24%, transparent);
+}
+
+.primary-button:focus-visible,
+.secondary-button:focus-visible,
+.filter-pill:focus-visible,
+.filament-stock-trigger:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 75%, white);
+  outline-offset: 2px;
+}
+
+.spectator-bar {
+  border-left: 3px solid var(--accent);
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.04);
+}

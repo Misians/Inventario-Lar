@@ -4,6 +4,7 @@ import { addDoc, collection, deleteDoc, doc, getDocs, query, setDoc, updateDoc, 
 import { ArrowLeft, Building2, Eye, FileText, FolderKanban, Handshake, Image as ImageIcon, Megaphone, Pin, Plus, Settings2, Trash2, UserPlus, Video } from 'lucide-react'
 import { db } from '../lib/firebase'
 import { LAB_RESOURCES, getLabResources } from '../lib/labs'
+import { canEditLabContent as checkCanEditLabContent, filterOpenProjectsForLab } from '../lib/permissions'
 import type { AccessProfile, LabId, LabPalette, LabPost, LabPostType, LabResource, Laboratory, Project, PublicProfile } from '../types'
 import { Empty, Modal } from '../components/ui'
 import { ProjectsPage } from './ProjectsPage'
@@ -50,9 +51,7 @@ export function LabProfilePage({
   onRequestJoin?: (lab: Laboratory, message: string) => Promise<void>
   onLabUpdated: () => void
 }) {
-  const isOwnerProfessor = profile.account_role === 'professor'
-    && (!labInfo.owner_uid || labInfo.owner_uid === profile.id)
-  const canEditContent = canManage && !isSpectator && isOwnerProfessor
+  const canEditContent = canManage && checkCanEditLabContent(labInfo, profile, { isSpectator })
   const [subTab, setSubTab] = useState<'feed' | 'projects' | 'customize'>('feed')
   const [posts, setPosts] = useState<LabPost[]>([])
   const [professors, setProfessors] = useState<PublicProfile[]>([])
@@ -123,13 +122,10 @@ export function LabProfilePage({
     void getDocs(query(collection(db, 'projects'), where('show_in_showcase', '==', true)))
       .then((snap) => {
         if (!active) return
-        const filtered = snap.docs
-          .map((item) => ({ ...item.data(), id: item.id }) as Project)
-          .filter((proj) => {
-            const pLabs = proj.labs && proj.labs.length > 0 ? proj.labs : ['lar']
-            return pLabs.includes(activeLab)
-          })
-          .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+        const filtered = filterOpenProjectsForLab(
+          snap.docs.map((item) => ({ ...item.data(), id: item.id }) as Project),
+          activeLab,
+        )
         setOpenProjects(filtered)
       })
       .catch(() => {
