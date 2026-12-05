@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { collection, doc, getDocs, orderBy, query, updateDoc, where } from 'firebase/firestore'
 import { FileText, Search, Users } from 'lucide-react'
 import { db } from '../lib/firebase'
-import { LABORATORIES, getUserLabs } from '../lib/labs'
+import { LABORATORIES, getLabInfo, getUserLabs } from '../lib/labs'
 import type { LabId, ProjectMember, PublicProfile } from '../types'
 import { Empty } from '../components/ui'
 import { getInitials } from '../utils/format'
@@ -14,8 +14,9 @@ const roleName = (role: PublicProfile['account_role']) => role === 'administrado
   ? 'Administrador'
   : role === 'professor' ? 'Professor' : 'Aluno'
 
-export function UsersPage({ canManage = false }: { canManage?: boolean }) {
+export function UsersPage({ canManage = false, activeLab = 'lar' }: { canManage?: boolean; activeLab?: LabId }) {
   const [users, setUsers] = useState<DirectoryEntry[]>([])
+  const [userToAddId, setUserToAddId] = useState('')
   const [search, setSearch] = useState('')
   const [roleFilter, setRoleFilter] = useState<'todos' | PublicProfile['account_role']>('todos')
   const [reportFields, setReportFields] = useState<UserReportField[]>(['full_name', 'matricula', 'projects'])
@@ -72,11 +73,36 @@ export function UsersPage({ canManage = false }: { canManage?: boolean }) {
     return () => { active = false }
   }, [])
 
+  const activeLabInfo = getLabInfo(activeLab)
+
   const filteredUsers = useMemo(() => users.filter((user) => {
+    const inActiveLab = getUserLabs(user).includes(activeLab)
     const matchesRole = roleFilter === 'todos' || user.account_role === roleFilter
     const terms = `${user.full_name} ${user.matricula} ${user.email ?? ''} ${user.projects.join(' ')}`.toLocaleLowerCase()
-    return matchesRole && terms.includes(search.trim().toLocaleLowerCase())
-  }), [roleFilter, search, users])
+    return inActiveLab && matchesRole && terms.includes(search.trim().toLocaleLowerCase())
+  }), [activeLab, roleFilter, search, users])
+
+  const outsideLabUsers = useMemo(
+    () => users.filter((user) => !getUserLabs(user).includes(activeLab)),
+    [activeLab, users],
+  )
+
+  const addUserToActiveLab = async () => {
+    if (!db || !canManage || !userToAddId) return
+    const target = users.find((entry) => entry.id === userToAddId)
+    if (!target) return
+    const next = Array.from(new Set([...getUserLabs(target), activeLab]))
+    try {
+      await Promise.all([
+        updateDoc(doc(db, 'profiles', target.id), { labs: next }),
+        updateDoc(doc(db, 'public_profiles', target.id), { labs: next }),
+      ])
+      setUsers((prev) => prev.map((entry) => (entry.id === target.id ? { ...entry, labs: next } : entry)))
+      setUserToAddId('')
+    } catch (updateError) {
+      setError(updateError instanceof Error ? updateError.message : 'Não foi possível vincular o integrante ao laboratório.')
+    }
+  }
 
   const toggleReportField = (field: UserReportField) => {
     setReportFields((current) => current.includes(field)
@@ -117,11 +143,27 @@ export function UsersPage({ canManage = false }: { canManage?: boolean }) {
       <div className="directory-intro">
         <span className="directory-icon"><Users size={20} /></span>
         <div>
-          <h2>Comunidade do laboratório</h2>
-          <p>Consulte integrantes aprovados, matrículas institucionais e projetos vinculados.</p>
+          <h2>Comunidade {activeLabInfo.code}</h2>
+          <p>Integrantes vinculados ao {activeLabInfo.name}, matrículas e projetos.</p>
         </div>
         <strong>{filteredUsers.length} {filteredUsers.length === 1 ? 'integrante' : 'integrantes'}</strong>
       </div>
+
+      {canManage && outsideLabUsers.length > 0 && (
+        <div className="directory-link-bar">
+          <select value={userToAddId} onChange={(event) => setUserToAddId(event.target.value)}>
+            <option value="">Vincular integrante de outro lab ao {activeLabInfo.code}...</option>
+            {outsideLabUsers.map((entry) => (
+              <option key={entry.id} value={entry.id}>
+                {entry.full_name} ({entry.matricula}) — {roleName(entry.account_role)}
+              </option>
+            ))}
+          </select>
+          <button type="button" className="secondary-button compact-btn" disabled={!userToAddId} onClick={() => { void addUserToActiveLab() }}>
+            Adicionar ao {activeLabInfo.code}
+          </button>
+        </div>
+      )}
 
       <section className="directory-export settings-card">
         <div>

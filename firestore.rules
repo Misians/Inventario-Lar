@@ -264,8 +264,9 @@ service cloud.firestore {
     }
 
     match /equipment/{equipmentId} {
-      allow read: if isApproved();
+      allow read: if isApproved() && hasLabAccess(itemLabId(resource.data));
       allow create: if isStaff()
+        && hasLabAccess(itemLabId(request.resource.data))
         && request.resource.data.keys().hasAll([
           'name', 'code', 'category', 'location', 'status',
           'quantity_total', 'quantity_available', 'created_at'
@@ -289,6 +290,7 @@ service cloud.firestore {
 
     match /loans/{loanId} {
       allow read: if isApproved()
+        && hasLabAccess(itemLabId(resource.data))
         && (resource.data.borrower_id == request.auth.uid || isStaff());
       allow create: if isApproved()
         && request.resource.data.keys().hasAll([
@@ -322,8 +324,9 @@ service cloud.firestore {
     }
 
     match /filament_stock/{stockId} {
-      allow get, list: if isApproved();
+      allow get, list: if isApproved() && hasLabAccess(itemLabId(resource.data));
       allow create: if isStaff()
+        && hasLabAccess(itemLabId(request.resource.data))
         && request.resource.data.keys().hasAll([
           'filament_type', 'color', 'brand', 'quantity_grams', 'created_at', 'updated_at', 'updated_by'
         ])
@@ -367,6 +370,7 @@ service cloud.firestore {
 
     match /printer_reservations/{reservationId} {
       allow read: if isApproved()
+        && hasLabAccess(itemLabId(resource.data))
         && (resource.data.user_id == request.auth.uid || isStaff());
       allow create: if isApproved()
         && request.resource.data.keys().hasAll([
@@ -529,7 +533,7 @@ service cloud.firestore {
     }
 
     match /notifications/{notificationId} {
-      allow read: if isStaff();
+      allow read: if isStaff() && hasLabAccess(itemLabId(resource.data));
       allow create: if signedIn()
         && request.resource.data.keys().hasAll([
           'type', 'title', 'message', 'actor_uid', 'actor_name', 'target_tab', 'read_by', 'created_at'
