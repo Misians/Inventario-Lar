@@ -2,9 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { onAuthStateChanged, reload, sendEmailVerification, signOut } from 'firebase/auth'
 import { addDoc, arrayUnion, collection, doc, getDoc, getDocs, orderBy, query, runTransaction, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore'
-import { AlertCircle, ArrowDownToLine, BarChart3, Bell, CalendarDays, Check, ChevronDown, ClipboardList, Download, FileText, FolderKanban, LogOut, Mail, Menu, Moon, Package, Plus, Printer, Search, Settings, Settings2, ShieldCheck, Sun, UserRoundCheck, Users, X } from 'lucide-react'
+import { AlertCircle, ArrowDownToLine, BarChart3, Bell, CalendarDays, Check, ChevronDown, ClipboardList, Cpu, Download, FileText, FolderKanban, Lightbulb, LogOut, Mail, Menu, Moon, Package, Plus, Printer, Search, Settings, Settings2, ShieldCheck, Sun, UserRoundCheck, Users, X } from 'lucide-react'
 import logoDarkText from './assets/logo-nome-transparent.png'
 import logoLightText from './assets/logo-nome-light.png'
+import naoRobotImg from './assets/nao-robot.png'
 import { auth, db, isFirebaseConfigured } from './lib/firebase'
 import { generateEquipmentCode, generateUnitCodes, getEquipmentUnitCodes } from './lib/codes'
 import { LABORATORIES, getItemLabId, getLabInfo, getUserLabs, hasLabAccess } from './lib/labs'
@@ -1121,6 +1122,11 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
                 </div>
                 <h2>{activeLabInfo.name}</h2>
                 <p>{activeLabInfo.short_description}</p>
+                <div className="lab-hero-metrics">
+                  <span className="lab-hero-metric"><strong>{available}/{totalUnits}</strong> un. disponíveis</span>
+                  <span className="lab-hero-metric"><strong>{activeLoansList.length}</strong> em uso</span>
+                  <span className="lab-hero-metric"><strong>{pendingReservationsCount}</strong> reservas 3D</span>
+                </div>
                 <div className="lab-hero-actions">
                   <button type="button" className="hero-chip-btn" onClick={() => selectTab('equipment')}>
                     <Package size={14} /> Catálogo ({scopedEquipment.length})
@@ -1134,22 +1140,20 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
                 </div>
               </div>
 
-              <div className="lab-hero-gauge" aria-label={`Disponibilidade do estoque: ${availabilityPct}%`}>
-                <svg viewBox="0 0 100 100" className="gauge-svg">
-                  <circle className="gauge-track" cx="50" cy="50" r="40" />
-                  <circle
-                    className="gauge-fill"
-                    cx="50"
-                    cy="50"
-                    r="40"
-                    strokeDasharray={251.3}
-                    strokeDashoffset={251.3 - (251.3 * availabilityPct) / 100}
-                  />
-                </svg>
-                <div className="gauge-center">
-                  <strong>{availabilityPct}%</strong>
-                  <span>livre</span>
-                </div>
+              <div className="lab-hero-visual">
+                {activeLab === 'lar' ? (
+                  <img src={naoRobotImg} alt="Robô NAO — Laboratório de Aprendizagem Robótica" className="lab-hero-nao" />
+                ) : activeLab === 'lumen' ? (
+                  <div className="lab-hero-emblem" data-lab="lumen">
+                    <Lightbulb size={58} />
+                    <span>LUMEN</span>
+                  </div>
+                ) : (
+                  <div className="lab-hero-emblem" data-lab="lita">
+                    <Cpu size={58} />
+                    <span>LITA</span>
+                  </div>
+                )}
               </div>
             </section>
 
@@ -1672,6 +1676,7 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
                 className="primary-button"
                 onClick={() => {
                   setActiveLab(pendingLabSwitch)
+                  setTab('overview')
                   setCategoryFilter('all')
                   setOverviewCategory('all')
                   setPendingLabSwitch(null)
