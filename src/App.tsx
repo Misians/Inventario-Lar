@@ -1729,7 +1729,7 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
           />
         )}
         {tab === 'users' && <UsersPage canManage={canManage} activeLab={activeLab} laboratories={laboratories} />}
-        {tab === 'projects' && <ProjectsPage profile={profile} canManage={canManage} activeLab={activeLab} laboratories={laboratories} />}
+        {tab === 'projects' && <ProjectsPage profile={profile} canManage={canManage && profile.account_role === 'professor'} activeLab={activeLab} laboratories={laboratories} />}
 
         {tab === 'settings' && (
           <div className="settings-grid">

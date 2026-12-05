@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { addDoc, collection, doc, getDocs, query, setDoc, where } from 'firebase/firestore'
-import { ArrowRight, Building2, Check, Clock3, FolderKanban, Globe, Handshake, Plus, Search, UserPlus } from 'lucide-react'
+import { ArrowRight, Building2, Check, Clock3, Eye, FolderKanban, Globe, Handshake, Plus, Search, UserPlus } from 'lucide-react'
 import { db } from '../lib/firebase'
 import { DEFAULT_LAB_RESOURCES, LAB_RESOURCES, getAffiliationLabel, getLabResources } from '../lib/labs'
 import type { AccessProfile, LabId, LabJoinRequest, LabPalette, LabResource, Laboratory, Project } from '../types'
 import { Empty, Modal } from '../components/ui'
+import { LabProfilePage } from './LabProfilePage'
 
 export function NetworkPage({
   profile,
@@ -39,6 +40,9 @@ export function NetworkPage({
   const [feedback, setFeedback] = useState('')
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [inspectingLabId, setInspectingLabId] = useState<LabId | null>(null)
+  const [joinTargetLab, setJoinTargetLab] = useState<Laboratory | null>(null)
+  const [joinMessage, setJoinMessage] = useState('')
 
   useEffect(() => {
     const firestore = db
@@ -94,12 +98,13 @@ export function NetworkPage({
     ))
   }
 
-  const requestJoinLab = async (lab: Laboratory) => {
+  const requestJoinLab = async (lab: Laboratory, message = '') => {
     if (!db) return
     setError('')
     setFeedback('')
     const requestId = `${profile.id}_${lab.id}`
     const requestedAffiliation = profile.requested_affiliation ?? profile.affiliation ?? 'bolsista'
+    const cleanMessage = message.trim()
     try {
       await setDoc(doc(db, 'lab_join_requests', requestId), {
         id: requestId,
@@ -111,6 +116,7 @@ export function NetworkPage({
         affiliation: requestedAffiliation,
         requested_role: requestedAffiliation === 'professor' ? 'professor' : 'aluno',
         creates_lab: false,
+        message: cleanMessage,
         status: 'pending',
         created_at: new Date().toISOString(),
       })
@@ -119,7 +125,7 @@ export function NetworkPage({
           type: 'access_request',
           lab_id: lab.id,
           title: `Pedido de vínculo ao ${lab.code}`,
-          message: `${profile.full_name} (${getAffiliationLabel(requestedAffiliation, profile.account_role)}) solicitou entrada no laboratório ${lab.code}.`,
+          message: `${profile.full_name} (${getAffiliationLabel(requestedAffiliation, profile.account_role)}) solicitou entrada no laboratório ${lab.code}.${cleanMessage ? ` Mensagem: "${cleanMessage}"` : ''}`,
           actor_uid: profile.id,
           actor_name: profile.full_name,
           actor_email: profile.email,
@@ -135,7 +141,32 @@ export function NetworkPage({
       onRefresh()
     } catch (joinError) {
       setError(joinError instanceof Error ? joinError.message : 'Não foi possível enviar a solicitação de vínculo.')
+      throw joinError
     }
+  }
+
+  const inspectingLab = inspectingLabId
+    ? approvedLabs.find((lab) => lab.id === inspectingLabId) ?? null
+    : null
+
+  if (inspectingLab) {
+    const isMember = userLabs.includes(inspectingLab.id)
+    const joinPending = myJoinRequests.some((r) => r.lab_id === inspectingLab.id && r.status === 'pending')
+    return (
+      <LabProfilePage
+        activeLab={inspectingLab.id}
+        labInfo={inspectingLab}
+        laboratories={laboratories}
+        profile={profile}
+        canManage={false}
+        isSpectator
+        isMember={isMember}
+        joinPending={joinPending}
+        onBack={() => setInspectingLabId(null)}
+        onRequestJoin={requestJoinLab}
+        onLabUpdated={onRefresh}
+      />
+    )
   }
 
   const createNewLab = async (event: FormEvent<HTMLFormElement>) => {
@@ -331,6 +362,13 @@ export function NetworkPage({
                 )}
 
                 <div className="network-card-footer">
+                  <button
+                    type="button"
+                    className="secondary-button compact-btn"
+                    onClick={() => setInspectingLabId(lab.id)}
+                  >
+                    <Eye size={14} /> Ver perfil
+                  </button>
                   {isMine ? (
                     <button
                       type="button"
@@ -344,8 +382,11 @@ export function NetworkPage({
                   ) : (
                     <button
                       type="button"
-                      className="secondary-button compact-btn"
-                      onClick={() => { void requestJoinLab(lab) }}
+                      className="primary-button compact-btn"
+                      onClick={() => {
+                        setJoinTargetLab(lab)
+                        setJoinMessage('')
+                      }}
                     >
                       <UserPlus size={14} /> Solicitar vínculo
                     </button>
@@ -355,6 +396,39 @@ export function NetworkPage({
             )
           })}
         </div>
+      )}
+
+      {joinTargetLab && (
+        <Modal title={`Solicitar participação no ${joinTargetLab.code}`} onClose={() => setJoinTargetLab(null)}>
+          <form
+            onSubmit={async (event) => {
+              event.preventDefault()
+              setSubmitting(true)
+              try {
+                await requestJoinLab(joinTargetLab, joinMessage)
+                setJoinTargetLab(null)
+                setJoinMessage('')
+              } finally {
+                setSubmitting(false)
+              }
+            }}
+          >
+            <label>
+              Mensagem para a coordenação do laboratório
+              <textarea
+                value={joinMessage}
+                onChange={(event) => setJoinMessage(event.target.value)}
+                rows={4}
+                maxLength={500}
+                placeholder="Conte brevemente seu interesse, curso/área ou em qual projeto aberto gostaria de colaborar..."
+                required
+              />
+            </label>
+            <button type="submit" className="primary-button full" disabled={submitting}>
+              {submitting ? 'Enviando solicitação...' : 'Enviar solicitação com mensagem'}
+            </button>
+          </form>
+        </Modal>
       )}
 
       {createModalOpen && (

@@ -402,6 +402,11 @@ export function AccessRequests({
               <span>
                 {joinReq.creates_lab ? 'Solicitou criação de novo laboratório' : 'Solicitou vínculo ao laboratório'} · {joinReq.email}
               </span>
+              {joinReq.message && (
+                <span style={{ color: 'var(--ink)', fontStyle: 'italic', marginTop: 2 }}>
+                  “{joinReq.message}”
+                </span>
+              )}
             </div>
           </div>
           <span className="pill reservation-pending">Vínculo pendente</span>

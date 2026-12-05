@@ -184,6 +184,7 @@ export type LabJoinRequest = {
   affiliation: AffiliationType
   requested_role: 'aluno' | 'professor'
   creates_lab?: boolean
+  message?: string
   status: 'pending' | 'approved' | 'rejected'
   created_at: string
   reviewed_by?: string

@@ -466,7 +466,7 @@ service cloud.firestore {
 
     match /projects/{projectId} {
       allow get, list: if isApproved();
-      allow create: if isStaff()
+      allow create: if isApprovedProfessor(request.auth.uid)
         && request.resource.data.keys().hasAll(['name', 'description', 'created_by', 'leader_id', 'created_at', 'updated_at'])
         && request.resource.data.keys().hasOnly(['name', 'description', 'labs', 'show_in_showcase', 'created_by', 'leader_id', 'created_at', 'updated_at'])
         && request.resource.data.name is string
@@ -477,10 +477,10 @@ service cloud.firestore {
         && request.resource.data.created_by == request.auth.uid
         && request.resource.data.leader_id is string
         && isApprovedProfessor(request.resource.data.leader_id)
-        && (appRole() == 'administrador' || request.resource.data.leader_id == request.auth.uid)
+        && request.resource.data.leader_id == request.auth.uid
         && request.resource.data.created_at is string
         && request.resource.data.updated_at is string;
-      allow update: if isStaff()
+      allow update: if isApprovedProfessor(request.auth.uid)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'description', 'labs', 'show_in_showcase', 'leader_id', 'updated_at'])
         && (!('name' in request.resource.data.diff(resource.data).affectedKeys())
           || (request.resource.data.name is string
@@ -491,9 +491,9 @@ service cloud.firestore {
             && request.resource.data.description.size() <= 2000))
         && request.resource.data.leader_id is string
         && isApprovedProfessor(request.resource.data.leader_id)
-        && (appRole() == 'administrador' || request.resource.data.leader_id == request.auth.uid)
+        && request.resource.data.leader_id == request.auth.uid
         && request.resource.data.updated_at is string;
-      allow delete: if isStaff();
+      allow delete: if isApprovedProfessor(request.auth.uid);
 
       match /members/{uid} {
         allow get: if isApproved()
@@ -560,8 +560,7 @@ service cloud.firestore {
         && (isStaff()
           || (request.resource.data.status == 'pending'
             && request.resource.data.owner_uid == request.auth.uid));
-      allow update: if isStaff()
-        && (appRole() == 'administrador' || hasLabAccess(labId));
+      allow update: if isApprovedProfessor(request.auth.uid) && hasLabAccess(labId);
       allow delete: if false;
     }
 
@@ -611,9 +610,9 @@ service cloud.firestore {
     }
 
     match /lab_posts/{postId} {
-      allow read: if isApproved() && hasLabAccess(itemLabId(resource.data));
-      allow create: if isStaff() && hasLabAccess(itemLabId(request.resource.data));
-      allow update, delete: if isStaff() && hasLabAccess(itemLabId(resource.data));
+      allow read: if isApproved();
+      allow create: if isApprovedProfessor(request.auth.uid) && hasLabAccess(itemLabId(request.resource.data));
+      allow update, delete: if isApprovedProfessor(request.auth.uid) && hasLabAccess(itemLabId(resource.data));
     }
 
     match /notifications/{notificationId} {

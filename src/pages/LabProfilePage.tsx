@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { addDoc, collection, deleteDoc, doc, getDocs, query, setDoc, updateDoc, where } from 'firebase/firestore'
-import { Building2, FileText, FolderKanban, Handshake, Image as ImageIcon, Megaphone, Pin, Plus, Settings2, Trash2, Video } from 'lucide-react'
+import { ArrowLeft, Building2, Eye, FileText, FolderKanban, Handshake, Image as ImageIcon, Megaphone, Pin, Plus, Settings2, Trash2, UserPlus, Video } from 'lucide-react'
 import { db } from '../lib/firebase'
 import { LAB_RESOURCES, getLabResources } from '../lib/labs'
-import type { AccessProfile, LabId, LabPalette, LabPost, LabPostType, LabResource, Laboratory } from '../types'
-import { Empty } from '../components/ui'
+import type { AccessProfile, LabId, LabPalette, LabPost, LabPostType, LabResource, Laboratory, Project } from '../types'
+import { Empty, Modal } from '../components/ui'
 import { ProjectsPage } from './ProjectsPage'
 
 function getYouTubeEmbedUrl(url: string): string | null {
@@ -31,6 +31,11 @@ export function LabProfilePage({
   laboratories,
   profile,
   canManage,
+  isSpectator = false,
+  isMember = true,
+  joinPending = false,
+  onBack,
+  onRequestJoin,
   onLabUpdated,
 }: {
   activeLab: LabId
@@ -38,10 +43,20 @@ export function LabProfilePage({
   laboratories: Laboratory[]
   profile: AccessProfile
   canManage: boolean
+  isSpectator?: boolean
+  isMember?: boolean
+  joinPending?: boolean
+  onBack?: () => void
+  onRequestJoin?: (lab: Laboratory, message: string) => Promise<void>
   onLabUpdated: () => void
 }) {
+  const canEditContent = canManage && !isSpectator && profile.account_role === 'professor'
   const [subTab, setSubTab] = useState<'feed' | 'projects' | 'customize'>('feed')
   const [posts, setPosts] = useState<LabPost[]>([])
+  const [openProjects, setOpenProjects] = useState<Project[]>([])
+  const [joinModalOpen, setJoinModalOpen] = useState(false)
+  const [joinMessage, setJoinMessage] = useState('')
+  const [sendingJoin, setSendingJoin] = useState(false)
   const [postFilter, setPostFilter] = useState<'all' | LabPostType>('all')
   const [composerOpen, setComposerOpen] = useState(false)
   const [postType, setPostType] = useState<LabPostType>('noticia')
@@ -80,6 +95,27 @@ export function LabProfilePage({
     return () => window.clearTimeout(timer)
   }, [loadPosts])
 
+  useEffect(() => {
+    if (!isSpectator || !db) return
+    let active = true
+    void getDocs(query(collection(db, 'projects'), where('show_in_showcase', '==', true)))
+      .then((snap) => {
+        if (!active) return
+        const filtered = snap.docs
+          .map((item) => ({ ...item.data(), id: item.id }) as Project)
+          .filter((proj) => {
+            const pLabs = proj.labs && proj.labs.length > 0 ? proj.labs : ['lar']
+            return pLabs.includes(activeLab)
+          })
+          .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+        setOpenProjects(filtered)
+      })
+      .catch(() => {
+        if (active) setOpenProjects([])
+      })
+    return () => { active = false }
+  }, [activeLab, isSpectator])
+
   const filteredPosts = useMemo(
     () => (postFilter === 'all' ? posts : posts.filter((item) => item.type === postFilter)),
     [posts, postFilter],
@@ -100,7 +136,7 @@ export function LabProfilePage({
 
   const createPost = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (!db || !canManage) return
+    if (!db || !canEditContent) return
     if (!title.trim() || !content.trim()) return setError('Informe título e texto da publicação.')
     try {
       await addDoc(collection(db, 'lab_posts'), {
@@ -133,7 +169,7 @@ export function LabProfilePage({
   }
 
   const togglePin = async (post: LabPost) => {
-    if (!db || !canManage) return
+    if (!db || !canEditContent) return
     try {
       await updateDoc(doc(db, 'lab_posts', post.id), { pinned: !post.pinned })
       await loadPosts()
@@ -143,7 +179,7 @@ export function LabProfilePage({
   }
 
   const deletePost = async (post: LabPost) => {
-    if (!db || !canManage) return
+    if (!db || !canEditContent) return
     try {
       await deleteDoc(doc(db, 'lab_posts', post.id))
       await loadPosts()
@@ -154,7 +190,7 @@ export function LabProfilePage({
 
   const saveProfileSettings = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (!db || !canManage) return
+    if (!db || !canEditContent) return
     const form = new FormData(event.currentTarget)
     const name = String(form.get('name') ?? '').trim() || labInfo.name
     const faculty = String(form.get('faculty') ?? '').trim()
@@ -202,8 +238,48 @@ export function LabProfilePage({
     convocacao: 'Convocação',
   }
 
+  const submitJoinRequest = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!onRequestJoin) return
+    setSendingJoin(true)
+    try {
+      await onRequestJoin(labInfo, joinMessage.trim())
+      setJoinModalOpen(false)
+      setJoinMessage('')
+      setNotice(`Solicitação enviada para o ${labInfo.code}.`)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível enviar a solicitação.')
+    } finally {
+      setSendingJoin(false)
+    }
+  }
+
   return (
     <section className="social-lab-page">
+      {isSpectator && (
+        <div className="spectator-bar">
+          <div className="spectator-bar-left">
+            {onBack && (
+              <button type="button" className="secondary-button compact-btn" onClick={onBack}>
+                <ArrowLeft size={14} /> Voltar à rede
+              </button>
+            )}
+            <span className="spectator-badge"><Eye size={13} /> Modo espectador</span>
+          </div>
+          <div className="spectator-bar-right">
+            {isMember ? (
+              <span className="project-status approved">Você já participa deste lab</span>
+            ) : joinPending ? (
+              <span className="pill reservation-pending">Solicitação pendente</span>
+            ) : onRequestJoin ? (
+              <button type="button" className="primary-button compact-btn" onClick={() => setJoinModalOpen(true)}>
+                <UserPlus size={14} /> Solicitar participação
+              </button>
+            ) : null}
+          </div>
+        </div>
+      )}
+
       <div className="lab-hero social-lab-cover" data-lab={activeLab}>
         <div className="lab-hero-content">
           <div className="lab-hero-status">
@@ -232,16 +308,16 @@ export function LabProfilePage({
             <Megaphone size={14} /> Mural: Notícias, Editais & Convocações
           </button>
           <button type="button" className={`filter-pill ${subTab === 'projects' ? 'active' : ''}`} onClick={() => setSubTab('projects')}>
-            <FolderKanban size={14} /> Projetos & Anexos
+            <FolderKanban size={14} /> {isSpectator ? `Projetos abertos (${openProjects.length})` : 'Projetos & Anexos'}
           </button>
-          {canManage && (
+          {canEditContent && (
             <button type="button" className={`filter-pill ${subTab === 'customize' ? 'active' : ''}`} onClick={() => setSubTab('customize')}>
               <Settings2 size={14} /> Personalizar Perfil & Recursos
             </button>
           )}
         </div>
 
-        {canManage && subTab === 'feed' && (
+        {canEditContent && subTab === 'feed' && (
           <button type="button" className="primary-button compact-btn" onClick={() => setComposerOpen((v) => !v)}>
             <Plus size={15} /> {composerOpen ? 'Fechar editor' : 'Nova publicação'}
           </button>
@@ -253,7 +329,7 @@ export function LabProfilePage({
 
       {subTab === 'feed' && (
         <>
-          {composerOpen && canManage && (
+          {composerOpen && canEditContent && (
             <form className="settings-card social-composer" onSubmit={createPost}>
               <h3>Publicar no mural do {labInfo.code}</h3>
               <div className="resource-form-grid">
@@ -331,7 +407,7 @@ export function LabProfilePage({
                       </div>
                       <div className="social-post-meta">
                         <span>{post.author_name} · {formatDate(post.created_at)}</span>
-                        {canManage && (
+                        {canEditContent && (
                           <div style={{ display: 'inline-flex', gap: 6 }}>
                             <button type="button" className="icon-toggle-btn" title={post.pinned ? 'Desafixar' : 'Fixar no topo'} onClick={() => { void togglePin(post) }}>
                               <Pin size={14} />
@@ -386,10 +462,33 @@ export function LabProfilePage({
       )}
 
       {subTab === 'projects' && (
-        <ProjectsPage profile={profile} canManage={canManage} activeLab={activeLab} laboratories={laboratories} />
+        isSpectator ? (
+          openProjects.length === 0 ? (
+            <Empty text="Este laboratório não possui projetos abertos para colaboração no momento." />
+          ) : (
+            <div className="spectator-projects-grid">
+              {openProjects.map((project) => (
+                <article key={project.id} className="project-card">
+                  <div className="project-card-head">
+                    <strong>{project.name}</strong>
+                    <span className="project-status approved">Aberto para colaboração</span>
+                  </div>
+                  <p className="project-desc">{project.description || 'Sem descrição detalhada.'}</p>
+                  {!isMember && !joinPending && onRequestJoin && (
+                    <button type="button" className="secondary-button compact-btn" onClick={() => setJoinModalOpen(true)}>
+                      <UserPlus size={14} /> Quero participar deste lab
+                    </button>
+                  )}
+                </article>
+              ))}
+            </div>
+          )
+        ) : (
+          <ProjectsPage profile={profile} canManage={canEditContent} activeLab={activeLab} laboratories={laboratories} />
+        )
       )}
 
-      {subTab === 'customize' && canManage && (
+      {subTab === 'customize' && canEditContent && (
         <section className="settings-card">
           <div className="settings-heading">
             <span className="settings-icon"><Settings2 size={19} /></span>
@@ -448,6 +547,27 @@ export function LabProfilePage({
             <button type="submit" className="primary-button">Salvar perfil do {labInfo.code}</button>
           </form>
         </section>
+      )}
+
+      {joinModalOpen && (
+        <Modal title={`Solicitar participação no ${labInfo.code}`} onClose={() => setJoinModalOpen(false)}>
+          <form onSubmit={submitJoinRequest}>
+            <label>
+              Mensagem para a coordenação do laboratório
+              <textarea
+                value={joinMessage}
+                onChange={(e) => setJoinMessage(e.target.value)}
+                rows={4}
+                maxLength={500}
+                placeholder="Conte brevemente seu interesse, curso/área ou em qual projeto aberto gostaria de colaborar..."
+                required
+              />
+            </label>
+            <button type="submit" className="primary-button full" disabled={sendingJoin}>
+              {sendingJoin ? 'Enviando solicitação...' : 'Enviar solicitação com mensagem'}
+            </button>
+          </form>
+        </Modal>
       )}
     </section>
   )
