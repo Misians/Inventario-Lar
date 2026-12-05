@@ -91,6 +91,20 @@ service cloud.firestore {
         || ('labs' in profileData && labId in profileData.labs);
     }
 
+    function labPath(labId) {
+      return /databases/$(database)/documents/laboratories/$(labId);
+    }
+
+    function isLabOwner(labId) {
+      let labExists = exists(labPath(labId));
+      let labData = get(labPath(labId)).data;
+      return isApprovedProfessor(request.auth.uid)
+        && (!labExists
+          || (('owner_uid' in labData && labData.owner_uid is string && labData.owner_uid != '')
+            ? labData.owner_uid == request.auth.uid
+            : hasLabAccess(labId)));
+    }
+
     function itemLabId(data) {
       return ('lab_id' in data && data.lab_id is string) ? data.lab_id : 'lar';
     }
@@ -560,7 +574,11 @@ service cloud.firestore {
         && (isStaff()
           || (request.resource.data.status == 'pending'
             && request.resource.data.owner_uid == request.auth.uid));
-      allow update: if isApprovedProfessor(request.auth.uid) && hasLabAccess(labId);
+      allow update: if isLabOwner(labId)
+        && (!('owner_uid' in request.resource.data)
+          || request.resource.data.owner_uid == null
+          || request.resource.data.owner_uid == ''
+          || isApprovedProfessor(request.resource.data.owner_uid));
       allow delete: if false;
     }
 
@@ -611,8 +629,8 @@ service cloud.firestore {
 
     match /lab_posts/{postId} {
       allow read: if isApproved();
-      allow create: if isApprovedProfessor(request.auth.uid) && hasLabAccess(itemLabId(request.resource.data));
-      allow update, delete: if isApprovedProfessor(request.auth.uid) && hasLabAccess(itemLabId(resource.data));
+      allow create: if isLabOwner(itemLabId(request.resource.data));
+      allow update, delete: if isLabOwner(itemLabId(resource.data));
     }
 
     match /notifications/{notificationId} {

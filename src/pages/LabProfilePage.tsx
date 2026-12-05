@@ -4,7 +4,7 @@ import { addDoc, collection, deleteDoc, doc, getDocs, query, setDoc, updateDoc, 
 import { ArrowLeft, Building2, Eye, FileText, FolderKanban, Handshake, Image as ImageIcon, Megaphone, Pin, Plus, Settings2, Trash2, UserPlus, Video } from 'lucide-react'
 import { db } from '../lib/firebase'
 import { LAB_RESOURCES, getLabResources } from '../lib/labs'
-import type { AccessProfile, LabId, LabPalette, LabPost, LabPostType, LabResource, Laboratory, Project } from '../types'
+import type { AccessProfile, LabId, LabPalette, LabPost, LabPostType, LabResource, Laboratory, Project, PublicProfile } from '../types'
 import { Empty, Modal } from '../components/ui'
 import { ProjectsPage } from './ProjectsPage'
 
@@ -50,9 +50,12 @@ export function LabProfilePage({
   onRequestJoin?: (lab: Laboratory, message: string) => Promise<void>
   onLabUpdated: () => void
 }) {
-  const canEditContent = canManage && !isSpectator && profile.account_role === 'professor'
+  const isOwnerProfessor = profile.account_role === 'professor'
+    && (!labInfo.owner_uid || labInfo.owner_uid === profile.id)
+  const canEditContent = canManage && !isSpectator && isOwnerProfessor
   const [subTab, setSubTab] = useState<'feed' | 'projects' | 'customize'>('feed')
   const [posts, setPosts] = useState<LabPost[]>([])
+  const [professors, setProfessors] = useState<PublicProfile[]>([])
   const [openProjects, setOpenProjects] = useState<Project[]>([])
   const [joinModalOpen, setJoinModalOpen] = useState(false)
   const [joinMessage, setJoinMessage] = useState('')
@@ -94,6 +97,25 @@ export function LabProfilePage({
     const timer = window.setTimeout(() => { void loadPosts() }, 0)
     return () => window.clearTimeout(timer)
   }, [loadPosts])
+
+  useEffect(() => {
+    if (!db) return
+    let active = true
+    void getDocs(query(collection(db, 'public_profiles'), where('status', '==', 'approved')))
+      .then((snap) => {
+        if (!active) return
+        setProfessors(
+          snap.docs
+            .map((item) => ({ ...item.data(), id: item.id }) as PublicProfile)
+            .filter((item) => item.account_role === 'professor')
+            .sort((a, b) => a.full_name.localeCompare(b.full_name, 'pt-BR')),
+        )
+      })
+      .catch(() => {
+        if (active) setProfessors([])
+      })
+    return () => { active = false }
+  }, [])
 
   useEffect(() => {
     if (!isSpectator || !db) return
@@ -198,6 +220,7 @@ export function LabProfilePage({
     const acceptsPartnerships = form.get('accepts_partnerships') === 'on'
     const partnershipNotes = String(form.get('partnership_notes') ?? '').trim()
     const palette = String(form.get('palette') || labInfo.palette) as LabPalette
+    const nextOwnerUid = String(form.get('owner_uid') ?? '').trim() || labInfo.owner_uid || profile.id
     const selectedResources = form.getAll('resources').map((item) => String(item)) as LabResource[]
     const resources: LabResource[] = selectedResources.length > 0 ? selectedResources : activeResources
 
@@ -212,12 +235,17 @@ export function LabProfilePage({
           accepts_partnerships: acceptsPartnerships,
           partnership_notes: partnershipNotes,
           palette,
+          owner_uid: nextOwnerUid,
           resources,
           status: labInfo.status ?? 'approved',
         },
         { merge: true },
       )
-      setNotice(`Perfil social de ${labInfo.code} atualizado.`)
+      setNotice(
+        nextOwnerUid !== (labInfo.owner_uid || profile.id)
+          ? `Responsabilidade de ${labInfo.code} transferida com sucesso.`
+          : `Perfil social de ${labInfo.code} atualizado.`,
+      )
       onLabUpdated()
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : 'Não foi possível salvar o perfil do laboratório.')
@@ -299,6 +327,11 @@ export function LabProfilePage({
         <div className="social-lab-cover-meta">
           <span className="lab-hero-metric"><Building2 size={14} /> {labInfo.faculty || 'UERN'}</span>
           <span className="lab-hero-metric"><strong>{posts.length}</strong> publicações</span>
+          {labInfo.owner_uid && (
+            <span className="lab-hero-metric">
+              Resp.: <strong>{professors.find((p) => p.id === labInfo.owner_uid)?.full_name ?? 'Professor responsável'}</strong>
+            </span>
+          )}
         </div>
       </div>
 
@@ -529,6 +562,20 @@ export function LabProfilePage({
             <label>
               Detalhes sobre parcerias (opcional)
               <input name="partnership_notes" defaultValue={labInfo.partnership_notes ?? ''} placeholder="Áreas de interesse, editais, contato..." maxLength={240} />
+            </label>
+            <label>
+              Professor responsável pelo laboratório (pode transferir a responsabilidade)
+              <select name="owner_uid" defaultValue={labInfo.owner_uid || profile.id}>
+                {professors.length === 0 ? (
+                  <option value={labInfo.owner_uid || profile.id}>{profile.full_name}</option>
+                ) : (
+                  professors.map((prof) => (
+                    <option key={prof.id} value={prof.id}>
+                      {prof.full_name} ({prof.email})
+                    </option>
+                  ))
+                )}
+              </select>
             </label>
             <div className="login-labs-picker">
               <span>Recursos habilitados neste laboratório (ajustam o menu lateral)</span>
