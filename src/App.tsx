@@ -2,16 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { onAuthStateChanged, reload, sendEmailVerification, signOut } from 'firebase/auth'
 import { addDoc, arrayUnion, collection, doc, getDoc, getDocs, orderBy, query, runTransaction, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore'
-import { AlertCircle, ArrowDownToLine, BarChart3, Bell, CalendarDays, Check, ChevronDown, ClipboardList, Cpu, Download, FileText, FolderKanban, Lightbulb, LogOut, Mail, Menu, Moon, Package, Plus, Printer, Search, Settings, Settings2, ShieldCheck, Sun, UserRoundCheck, Users, X } from 'lucide-react'
-import logoDarkText from './assets/logo-nome-transparent.png'
-import logoLightText from './assets/logo-nome-light.png'
+import { AlertCircle, ArrowDownToLine, BarChart3, Bell, CalendarDays, Check, ChevronDown, ClipboardList, Cpu, Download, FileText, FolderKanban, Lightbulb, LogOut, Mail, Menu, Moon, Package, PanelLeftClose, PanelLeftOpen, Plus, Printer, Search, Settings, Settings2, ShieldCheck, Sun, UserRoundCheck, Users, X } from 'lucide-react'
 import naoRobotImg from './assets/nao-robot.png'
 import { auth, db, isFirebaseConfigured } from './lib/firebase'
 import { generateEquipmentCode, generateUnitCodes, getEquipmentUnitCodes } from './lib/codes'
 import { LABORATORIES, getItemLabId, getLabInfo, getUserLabs, hasLabAccess } from './lib/labs'
 import type { AccessProfile, AppNotification, Equipment, FilamentStock, LabId, Loan, Reservation, Role, Tab, UiPreferences } from './types'
 import { EquipmentTable } from './components/EquipmentTable'
-import { AccessRequests, AccessStatus, Login, Modal, Nav, PasswordChangeForm, SectionHeading, Stat } from './components/ui'
+import { AccessRequests, AccessStatus, Login, Modal, Nav, PasswordChangeForm, SectionHeading, Stat, UernLogo } from './components/ui'
 import { getInitials } from './utils/format'
 import { HistoryPage } from './pages/HistoryPage'
 import { NotificationsPage } from './pages/NotificationsPage'
@@ -238,6 +236,24 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
   const labMenuRef = useRef<HTMLDivElement | null>(null)
   const [tab, setTab] = useState<Tab>('overview')
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('lar-sidebar-collapsed') === '1'
+    } catch {
+      return false
+    }
+  })
+  const toggleSidebarCollapsed = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev
+      try {
+        localStorage.setItem('lar-sidebar-collapsed', next ? '1' : '0')
+      } catch {
+        // ignore storage errors
+      }
+      return next
+    })
+  }
   const [search, setSearch] = useState('')
   const [categoryFilter, setCategoryFilter] = useState<string>('all')
   const [overviewCategory, setOverviewCategory] = useState<string>('all')
@@ -903,7 +919,6 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
   }
 
   const roleLabel = role === 'administrador' ? 'Administrador' : role === 'professor' ? 'Professor' : 'Aluno'
-  const activeLogo = preferences.theme === 'dark' ? logoLightText : logoDarkText
   const effectiveAccent = activeLab === 'lar' ? 'blue' : activeLab === 'lumen' ? 'green' : 'purple'
 
   return (
@@ -913,7 +928,7 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
           <button type="button" className="mobile-menu-btn" aria-label="Abrir menu" onClick={() => setMobileNavOpen(true)}>
             <Menu size={20} />
           </button>
-          <img src={activeLogo} alt="Inventário LAR" />
+          <UernLogo />
         </div>
         <div className="mobile-topbar-actions">
           <button
@@ -930,9 +945,18 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
 
       <div className={`sidebar-backdrop ${mobileNavOpen ? 'open' : ''}`} onClick={() => setMobileNavOpen(false)} />
 
-      <aside className={`sidebar ${mobileNavOpen ? 'open' : ''}`}>
+      <aside className={`sidebar ${mobileNavOpen ? 'open' : ''} ${sidebarCollapsed ? 'collapsed' : ''}`}>
         <div className="brand">
-          <img src={activeLogo} alt="Inventário LAR" />
+          <UernLogo compact={sidebarCollapsed} />
+          <button
+            type="button"
+            className="sidebar-collapse-btn"
+            aria-label={sidebarCollapsed ? 'Expandir menu' : 'Recolher menu'}
+            title={sidebarCollapsed ? 'Expandir menu' : 'Recolher menu'}
+            onClick={toggleSidebarCollapsed}
+          >
+            {sidebarCollapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
+          </button>
           <button type="button" className="sidebar-close-mobile" aria-label="Fechar menu" onClick={() => setMobileNavOpen(false)}>
             <X size={18} />
           </button>
@@ -940,31 +964,31 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
 
         <nav>
           <span className="nav-section-label">Operação</span>
-          <Nav active={tab === 'overview'} click={() => selectTab('overview')} icon={<ClipboardList size={18} />}>Visão geral</Nav>
-          <Nav active={tab === 'equipment'} click={() => selectTab('equipment')} icon={<Package size={18} />}>Equipamentos</Nav>
-          <Nav active={tab === 'history'} click={() => selectTab('history')} icon={<ArrowDownToLine size={18} />} badge={overdue} badgeTone="danger">Histórico</Nav>
-          <Nav active={tab === 'printer'} click={() => selectTab('printer')} icon={<Printer size={18} />} badge={canManage ? pendingReservationsCount : 0} badgeTone="warning">Impressora 3D</Nav>
+          <Nav active={tab === 'overview'} click={() => selectTab('overview')} icon={<ClipboardList size={18} />} title="Visão geral">Visão geral</Nav>
+          <Nav active={tab === 'equipment'} click={() => selectTab('equipment')} icon={<Package size={18} />} title="Equipamentos">Equipamentos</Nav>
+          <Nav active={tab === 'history'} click={() => selectTab('history')} icon={<ArrowDownToLine size={18} />} badge={overdue} badgeTone="danger" title="Histórico">Histórico</Nav>
+          <Nav active={tab === 'printer'} click={() => selectTab('printer')} icon={<Printer size={18} />} badge={canManage ? pendingReservationsCount : 0} badgeTone="warning" title="Impressora 3D">Impressora 3D</Nav>
 
           <span className="nav-section-label">Pesquisa & Gestão</span>
-          <Nav active={tab === 'projects'} click={() => selectTab('projects')} icon={<FolderKanban size={18} />}>Projetos</Nav>
-          <Nav active={tab === 'users'} click={() => selectTab('users')} icon={<Users size={18} />}>Usuários</Nav>
-          <Nav active={tab === 'reports'} click={() => selectTab('reports')} icon={<BarChart3 size={18} />}>Relatórios</Nav>
+          <Nav active={tab === 'projects'} click={() => selectTab('projects')} icon={<FolderKanban size={18} />} title="Projetos">Projetos</Nav>
+          <Nav active={tab === 'users'} click={() => selectTab('users')} icon={<Users size={18} />} title="Usuários">Usuários</Nav>
+          <Nav active={tab === 'reports'} click={() => selectTab('reports')} icon={<BarChart3 size={18} />} title="Relatórios">Relatórios</Nav>
           {canManage && (
-            <Nav active={tab === 'access'} click={() => selectTab('access')} icon={<UserRoundCheck size={18} />} badge={scopedAccessRequests.length}>
+            <Nav active={tab === 'access'} click={() => selectTab('access')} icon={<UserRoundCheck size={18} />} badge={scopedAccessRequests.length} title="Aprovar acessos">
               Aprovar acessos
             </Nav>
           )}
         </nav>
 
         <div className="sidebar-bottom">
-          <div className="status-dot"><span /> Conectado ao Firebase</div>
-          <button type="button" className="user-card" onClick={() => selectTab('settings')}>
+          <div className="status-dot" title="Conectado ao Firebase"><span /> <span className="status-dot-text">Conectado ao Firebase</span></div>
+          <button type="button" className="user-card" onClick={() => selectTab('settings')} title={`${profile.full_name} · ${roleLabel}`}>
             <div className="avatar">{getInitials(profile.full_name)}</div>
             <div className="user-card-info">
               <strong>{profile.full_name}</strong>
               <small>{roleLabel}</small>
             </div>
-            <Settings2 size={16} />
+            <Settings2 size={16} className="user-card-gear" />
           </button>
         </div>
       </aside>

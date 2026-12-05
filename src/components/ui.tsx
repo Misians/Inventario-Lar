@@ -463,11 +463,38 @@ export function AccessStatus({ status, message, userUid, onSignOut, onResend, on
   )
 }
 
-export function Nav({ active, click, icon, badge, badgeTone = 'default', children }: { active: boolean; click: () => void; icon: ReactNode; badge?: number; badgeTone?: 'default' | 'warning' | 'danger'; children: ReactNode }) {
+export function UernLogo({ compact = false }: { compact?: boolean }) {
   return (
-    <button className={active ? 'active' : ''} onClick={click}>
-      {icon}
-      <span>{children}</span>
+    <div className={`uern-brand ${compact ? 'compact' : ''}`}>
+      <svg viewBox="0 0 40 40" className="uern-crest" aria-hidden="true">
+        <defs>
+          <linearGradient id="uernGrad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="var(--accent)" />
+            <stop offset="100%" stopColor="color-mix(in srgb, var(--accent) 70%, #06283d)" />
+          </linearGradient>
+        </defs>
+        <rect x="2" y="2" width="36" height="36" rx="10" fill="url(#uernGrad)" />
+        <path
+          d="M12 12v10c0 4.4 3.6 7.5 8 7.5s8-3.1 8-7.5V12h-3.6v9.8c0 2.4-1.9 4.1-4.4 4.1s-4.4-1.7-4.4-4.1V12H12z"
+          fill="#ffffff"
+        />
+        <circle cx="20" cy="11" r="2.2" fill="#ffffff" opacity="0.88" />
+      </svg>
+      {!compact && (
+        <div className="uern-wordmark">
+          <strong>UERN</strong>
+          <span>Gestão de Labs</span>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function Nav({ active, click, icon, badge, badgeTone = 'default', title, children }: { active: boolean; click: () => void; icon: ReactNode; badge?: number; badgeTone?: 'default' | 'warning' | 'danger'; title?: string; children: ReactNode }) {
+  return (
+    <button type="button" className={active ? 'active' : ''} onClick={click} title={title}>
+      <span className="nav-icon-wrap">{icon}</span>
+      <span className="nav-label">{children}</span>
       {typeof badge === 'number' && badge > 0 && (
         <span className={`nav-badge ${badgeTone === 'default' ? '' : badgeTone}`}>{badge}</span>
       )}

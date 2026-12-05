@@ -17,33 +17,123 @@
     #081017;
 }
 
-/* Floating Frosted Sidebar */
+/* Flush, Edge-to-Edge Collapsible Sidebar */
 .sidebar {
-  margin: 14px 0 14px 14px;
-  height: calc(100vh - 28px);
-  top: 14px;
-  border-radius: 22px;
-  border: 1px solid color-mix(in srgb, var(--line) 85%, transparent);
-  background: color-mix(in srgb, var(--bg-surface) 88%, transparent);
+  margin: 0;
+  top: 0;
+  height: 100vh;
+  width: 256px;
+  border-radius: 0;
+  padding: 18px 14px 14px;
+  border: 0;
+  border-right: 1px solid var(--line);
+  background: color-mix(in srgb, var(--bg-surface) 94%, transparent);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
-  box-shadow:
-    0 18px 44px rgba(10, 28, 42, 0.08),
-    inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  box-shadow: 4px 0 24px rgba(10, 28, 42, 0.04);
+  transition: width 0.22s cubic-bezier(0.16, 1, 0.3, 1), padding 0.22s ease;
+  overflow-x: hidden;
 }
 
 .app-shell[data-theme="dark"] .sidebar {
-  background: color-mix(in srgb, var(--bg-surface) 82%, transparent);
-  box-shadow:
-    0 20px 50px rgba(0, 0, 0, 0.42),
-    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  background: color-mix(in srgb, var(--bg-surface) 90%, transparent);
+  box-shadow: 6px 0 30px rgba(0, 0, 0, 0.35);
+}
+
+.sidebar .brand {
+  padding: 2px 4px 16px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.uern-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.uern-crest {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  filter: drop-shadow(0 4px 10px color-mix(in srgb, var(--accent) 28%, transparent));
+}
+
+.uern-wordmark {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.05;
+}
+
+.uern-wordmark strong {
+  font: 700 16px/1 'Space Grotesk', sans-serif;
+  letter-spacing: 0.6px;
+  color: var(--ink);
+}
+
+.uern-wordmark span {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.sidebar-collapse-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--bg-surface-subtle);
+  color: var(--muted);
+  flex-shrink: 0;
+  transition: all 0.15s ease;
+}
+
+.sidebar-collapse-btn:hover {
+  border-color: var(--accent-border);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.sidebar nav {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
 }
 
 .sidebar nav button {
-  border-radius: 12px;
-  padding: 10px 12px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  border-radius: 11px;
+  padding: 9px 11px;
+  font-size: 13.5px;
   font-weight: 600;
   transition: transform 0.14s ease, background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.nav-icon-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.nav-label {
+  flex: 1;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .sidebar nav button:hover {
@@ -51,9 +141,70 @@
 }
 
 .sidebar nav button.active {
-  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 14%, transparent), color-mix(in srgb, var(--accent) 6%, transparent));
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 16%, transparent), color-mix(in srgb, var(--accent) 6%, transparent));
   color: var(--accent);
   box-shadow: inset 3px 0 0 var(--accent);
+}
+
+/* Collapsed Desktop Sidebar */
+.sidebar.collapsed {
+  width: 76px;
+  padding: 18px 10px 14px;
+}
+
+.sidebar.collapsed .brand {
+  flex-direction: column;
+  gap: 10px;
+  padding: 2px 0 14px;
+}
+
+.sidebar.collapsed .nav-section-label {
+  display: none;
+}
+
+.sidebar.collapsed nav button {
+  justify-content: center;
+  padding: 10px;
+}
+
+.sidebar.collapsed nav button:hover {
+  transform: none;
+}
+
+.sidebar.collapsed .nav-label {
+  display: none;
+}
+
+.sidebar.collapsed .nav-badge {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  font-size: 9.5px;
+}
+
+.sidebar.collapsed .status-dot {
+  justify-content: center;
+  padding: 6px;
+}
+
+.sidebar.collapsed .status-dot-text,
+.sidebar.collapsed .user-card-info,
+.sidebar.collapsed .user-card-gear {
+  display: none;
+}
+
+.sidebar.collapsed .user-card {
+  justify-content: center;
+  padding: 8px;
+}
+
+@media (max-width: 960px) {
+  .sidebar-collapse-btn {
+    display: none;
+  }
 }
 
 /* Main Content Spacing */
