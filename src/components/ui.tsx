@@ -2,13 +2,13 @@ import { useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { AlertCircle, BarChart3, Check, Clock3, Cpu, Eye, EyeOff, FolderKanban, Mail, Package, Printer, ShieldAlert, Sparkles, X } from 'lucide-react'
 import { createUserWithEmailAndPassword, deleteUser, sendEmailVerification, sendPasswordResetEmail, signInWithEmailAndPassword, updatePassword } from 'firebase/auth'
-import { addDoc, collection, doc, runTransaction } from 'firebase/firestore'
+import { addDoc, collection, doc, getDocs, query, runTransaction, setDoc, where } from 'firebase/firestore'
 import logoWordmark from '../assets/logo-nome-transparent.png'
 import logoMascotLight from '../assets/logo-completa-light.png'
 import labPhoto from '../assets/lab-thumb.webp'
 import { auth, db, isFirebaseConfigured } from '../lib/firebase'
-import { LABORATORIES, getUserLabs } from '../lib/labs'
-import type { AccessProfile, LabId } from '../types'
+import { LABORATORIES, getAffiliationLabel, getUserLabs } from '../lib/labs'
+import type { AccessProfile, AffiliationType, LabId, LabPalette, Laboratory } from '../types'
 import { getInitials } from '../utils/format'
 
 export function Login() {
@@ -16,13 +16,42 @@ export function Login() {
   const [matricula, setMatricula] = useState('')
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
-  const [requestedRole, setRequestedRole] = useState<'aluno' | 'professor'>('aluno')
+  const [affiliation, setAffiliation] = useState<AffiliationType>('bolsista')
+  const [signupLabMode, setSignupLabMode] = useState<'existing' | 'new'>('existing')
+  const [availableLabs, setAvailableLabs] = useState<Laboratory[]>(LABORATORIES)
   const [requestedLabs, setRequestedLabs] = useState<LabId[]>(['lar'])
+  const [newLabCode, setNewLabCode] = useState('')
+  const [newLabName, setNewLabName] = useState('')
+  const [newLabFaculty, setNewLabFaculty] = useState('')
+  const [newLabDescription, setNewLabDescription] = useState('')
+  const [newLabPalette, setNewLabPalette] = useState<LabPalette>('ocean')
+  const [newLabPartnerships, setNewLabPartnerships] = useState(true)
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [message, setMessage] = useState('')
   const [messageKind, setMessageKind] = useState<'error' | 'info'>('error')
   const [submitting, setSubmitting] = useState(false)
+
+  useEffect(() => {
+    if (!db || mode !== 'signup') return
+    let active = true
+    void getDocs(query(collection(db, 'laboratories'), where('status', '==', 'approved')))
+      .then((snap) => {
+        if (!active || snap.empty) return
+        const loaded = snap.docs.map((item) => ({ ...item.data(), id: item.id }) as Laboratory)
+        const merged = [...LABORATORIES]
+        loaded.forEach((lab) => {
+          const idx = merged.findIndex((m) => m.id === lab.id)
+          if (idx >= 0) merged[idx] = lab
+          else merged.push(lab)
+        })
+        setAvailableLabs(merged)
+      })
+      .catch(() => {
+        // Fallback to default laboratories
+      })
+    return () => { active = false }
+  }, [mode])
 
   const toggleRequestedLab = (labId: LabId) => {
     setRequestedLabs((prev) => (
@@ -32,9 +61,7 @@ export function Login() {
     ))
   }
 
-  const setRoleFromSelect = (value: string) => {
-    if (value === 'aluno' || value === 'professor') setRequestedRole(value)
-  }
+  const requestedRole = affiliation === 'professor' ? 'professor' : 'aluno'
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -58,6 +85,16 @@ export function Login() {
         return
       }
 
+      const newLabSlug = newLabCode.trim().toLowerCase().replace(/[^a-z0-9-]/g, '')
+      if (signupLabMode === 'new') {
+        if (!newLabSlug || !newLabName.trim() || !newLabFaculty.trim()) {
+          setSubmitting(false)
+          setMessage('Preencha a sigla, nome e faculdade do novo laboratório.')
+          return
+        }
+      }
+      const targetLabs = signupLabMode === 'new' ? [newLabSlug] : requestedLabs
+
       let user: Awaited<ReturnType<typeof createUserWithEmailAndPassword>>['user'] | null = null
       let requestCreated = false
       try {
@@ -65,6 +102,21 @@ export function Login() {
         const newUser = credential.user
         if (!newUser.email) throw new Error('A conta Firebase não contém um endereço de e-mail.')
         user = newUser
+        if (signupLabMode === 'new') {
+          await setDoc(doc(db, 'laboratories', newLabSlug), {
+            id: newLabSlug,
+            code: newLabCode.trim().toUpperCase(),
+            name: newLabName.trim(),
+            faculty: newLabFaculty.trim(),
+            short_description: newLabDescription.trim() || 'Laboratório de pesquisa e inovação',
+            accepts_partnerships: newLabPartnerships,
+            palette: newLabPalette,
+            owner_uid: newUser.uid,
+            status: 'pending',
+            created_at: new Date().toISOString(),
+            created_by: newUser.uid,
+          })
+        }
         const requestRef = doc(collection(db, 'access_requests'), newUser.uid)
         await runTransaction(db, async (transaction) => {
           transaction.set(requestRef, {
@@ -73,7 +125,8 @@ export function Login() {
             full_name: fullName.trim(),
             email: newUser.email,
             account_role: requestedRole,
-            labs: requestedLabs,
+            affiliation,
+            labs: targetLabs,
             status: 'pending',
             created_at: new Date().toISOString(),
           })
@@ -82,9 +135,11 @@ export function Login() {
         try {
           await addDoc(collection(db, 'notifications'), {
             type: 'access_request',
-            lab_id: requestedLabs[0] ?? 'lar',
-            title: `Novo pedido de cadastro (${requestedRole === 'professor' ? 'Professor' : 'Aluno'})`,
-            message: `${fullName.trim()} (${newUser.email}) solicitou acesso aos laboratórios: ${requestedLabs.map((id) => id.toUpperCase()).join(', ')}.`,
+            lab_id: targetLabs[0] ?? 'lar',
+            title: `Novo pedido de cadastro (${getAffiliationLabel(affiliation, requestedRole)})`,
+            message: signupLabMode === 'new'
+              ? `${fullName.trim()} solicitou criação do lab ${newLabCode.trim().toUpperCase()} (${newLabFaculty.trim()}).`
+              : `${fullName.trim()} (${newUser.email}) solicitou acesso aos laboratórios: ${targetLabs.map((id) => id.toUpperCase()).join(', ')}.`,
             actor_uid: newUser.uid,
             actor_name: fullName.trim(),
             actor_email: newUser.email,
@@ -223,31 +278,89 @@ export function Login() {
                     <input value={matricula} onChange={(event) => setMatricula(event.target.value)} placeholder="Ex.: 20251042" autoComplete="username" maxLength={100} required />
                   </label>
                   <label>
-                    Perfil solicitado
-                    <select value={requestedRole} onChange={(event) => setRoleFromSelect(event.target.value)}>
-                      <option value="aluno">Aluno</option>
-                      <option value="professor">Professor</option>
+                    Atribuição
+                    <select value={affiliation} onChange={(event) => setAffiliation(event.target.value as AffiliationType)}>
+                      <option value="bolsista">Bolsista</option>
+                      <option value="voluntario">Voluntário</option>
+                      <option value="professor">Professor / Orientador</option>
                     </select>
                   </label>
                 </div>
                 <div className="login-labs-picker">
-                  <span>Laboratórios solicitados</span>
+                  <span>Vínculo com laboratório</span>
                   <div className="lab-toggle-pills">
-                    {LABORATORIES.map((lab) => {
-                      const active = requestedLabs.includes(lab.id)
-                      return (
-                        <button
-                          key={lab.id}
-                          type="button"
-                          className={`lab-toggle-pill ${active ? 'active' : ''}`}
-                          onClick={() => toggleRequestedLab(lab.id)}
-                        >
-                          {lab.code}
-                        </button>
-                      )
-                    })}
+                    <button
+                      type="button"
+                      className={`lab-toggle-pill ${signupLabMode === 'existing' ? 'active' : ''}`}
+                      onClick={() => setSignupLabMode('existing')}
+                    >
+                      Entrar em lab existente
+                    </button>
+                    <button
+                      type="button"
+                      className={`lab-toggle-pill ${signupLabMode === 'new' ? 'active' : ''}`}
+                      onClick={() => setSignupLabMode('new')}
+                    >
+                      Montar novo laboratório
+                    </button>
                   </div>
                 </div>
+                {signupLabMode === 'existing' ? (
+                  <div className="login-labs-picker">
+                    <span>Laboratórios disponíveis</span>
+                    <div className="lab-toggle-pills">
+                      {availableLabs.map((lab) => {
+                        const active = requestedLabs.includes(lab.id)
+                        return (
+                          <button
+                            key={lab.id}
+                            type="button"
+                            className={`lab-toggle-pill ${active ? 'active' : ''}`}
+                            onClick={() => toggleRequestedLab(lab.id)}
+                            title={lab.faculty ? `${lab.name} (${lab.faculty})` : lab.name}
+                          >
+                            {lab.code}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="signup-new-lab-box">
+                    <div className="login-form-row">
+                      <label>
+                        Sigla do lab
+                        <input value={newLabCode} onChange={(event) => setNewLabCode(event.target.value)} placeholder="Ex.: LABIOT" maxLength={16} required />
+                      </label>
+                      <label>
+                        Faculdade / Unidade
+                        <input value={newLabFaculty} onChange={(event) => setNewLabFaculty(event.target.value)} placeholder="Ex.: FANAT · UERN" maxLength={100} required />
+                      </label>
+                    </div>
+                    <label>
+                      Nome do laboratório
+                      <input value={newLabName} onChange={(event) => setNewLabName(event.target.value)} placeholder="Ex.: Laboratório de IoT Aplicada" maxLength={120} required />
+                    </label>
+                    <label>
+                      Detalhes e foco de pesquisa
+                      <input value={newLabDescription} onChange={(event) => setNewLabDescription(event.target.value)} placeholder="Linhas de pesquisa, equipamentos e objetivos..." maxLength={240} />
+                    </label>
+                    <div className="login-form-row">
+                      <label>
+                        Cor do laboratório
+                        <select value={newLabPalette} onChange={(event) => setNewLabPalette(event.target.value as LabPalette)}>
+                          <option value="ocean">Azul</option>
+                          <option value="emerald">Verde</option>
+                          <option value="violet">Roxo</option>
+                        </select>
+                      </label>
+                      <label className="reservation-finish-spool" style={{ alignSelf: 'end', paddingBottom: 8 }}>
+                        <input type="checkbox" checked={newLabPartnerships} onChange={(event) => setNewLabPartnerships(event.target.checked)} />
+                        Aceita parcerias
+                      </label>
+                    </div>
+                  </div>
+                )}
               </>
             )}
 
@@ -355,9 +468,11 @@ export function PasswordChangeForm({ onClose }: { onClose: () => void }) {
 
 export function AccessRequests({
   requests,
+  laboratories = LABORATORIES,
   onReview,
 }: {
   requests: AccessProfile[]
+  laboratories?: Laboratory[]
   onReview: (request: AccessProfile, approve: boolean, labs: LabId[]) => void
 }) {
   const [selectedLabsByReq, setSelectedLabsByReq] = useState<Record<string, LabId[]>>({})
@@ -384,13 +499,13 @@ export function AccessRequests({
             <div className="reservation-info">
               <strong>{request.full_name}</strong>
               <div className="reservation-meta">
-                <span>{request.account_role === 'professor' ? 'Professor' : 'Aluno'} · matrícula <code className="code-tag">{request.matricula}</code></span>
+                <span>{getAffiliationLabel(request.affiliation, request.account_role)} · matrícula <code className="code-tag">{request.matricula}</code></span>
                 <span>{request.email} · {new Intl.DateTimeFormat('pt-BR', { dateStyle: 'medium' }).format(new Date(request.created_at))}</span>
               </div>
               <div className="access-labs-assign">
                 <small>Definir laboratórios:</small>
                 <div className="lab-toggle-pills">
-                  {LABORATORIES.map((lab) => {
+                  {laboratories.map((lab) => {
                     const active = chosenLabs.includes(lab.id)
                     return (
                       <button

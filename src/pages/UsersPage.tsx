@@ -2,19 +2,15 @@ import { useEffect, useMemo, useState } from 'react'
 import { collection, doc, getDocs, orderBy, query, updateDoc, where } from 'firebase/firestore'
 import { FileText, Search, Users } from 'lucide-react'
 import { db } from '../lib/firebase'
-import { LABORATORIES, getLabInfo, getUserLabs } from '../lib/labs'
-import type { LabId, ProjectMember, PublicProfile } from '../types'
+import { LABORATORIES, getAffiliationLabel, getLabInfo, getUserLabs } from '../lib/labs'
+import type { LabId, Laboratory, ProjectMember, PublicProfile } from '../types'
 import { Empty } from '../components/ui'
 import { getInitials } from '../utils/format'
 import { exportUsersPdf, type UserReportField } from '../utils/reports'
 
 type DirectoryEntry = PublicProfile & { projects: string[] }
 
-const roleName = (role: PublicProfile['account_role']) => role === 'administrador'
-  ? 'Administrador'
-  : role === 'professor' ? 'Professor' : 'Aluno'
-
-export function UsersPage({ canManage = false, activeLab = 'lar' }: { canManage?: boolean; activeLab?: LabId }) {
+export function UsersPage({ canManage = false, activeLab = 'lar', laboratories = LABORATORIES }: { canManage?: boolean; activeLab?: LabId; laboratories?: Laboratory[] }) {
   const [users, setUsers] = useState<DirectoryEntry[]>([])
   const [userToAddId, setUserToAddId] = useState('')
   const [search, setSearch] = useState('')
@@ -73,7 +69,7 @@ export function UsersPage({ canManage = false, activeLab = 'lar' }: { canManage?
     return () => { active = false }
   }, [])
 
-  const activeLabInfo = getLabInfo(activeLab)
+  const activeLabInfo = getLabInfo(activeLab, laboratories)
 
   const filteredUsers = useMemo(() => users.filter((user) => {
     const inActiveLab = getUserLabs(user).includes(activeLab)
@@ -155,7 +151,7 @@ export function UsersPage({ canManage = false, activeLab = 'lar' }: { canManage?
             <option value="">Vincular integrante de outro lab ao {activeLabInfo.code}...</option>
             {outsideLabUsers.map((entry) => (
               <option key={entry.id} value={entry.id}>
-                {entry.full_name} ({entry.matricula}) — {roleName(entry.account_role)}
+                {entry.full_name} ({entry.matricula}) — {getAffiliationLabel(entry.affiliation, entry.account_role)}
               </option>
             ))}
           </select>
@@ -233,7 +229,7 @@ export function UsersPage({ canManage = false, activeLab = 'lar' }: { canManage?
                     <strong>{user.full_name}</strong>
                     <div className="directory-labs-row">
                       {canManage ? (
-                        LABORATORIES.map((lab) => {
+                        laboratories.map((lab) => {
                           const active = getUserLabs(user).includes(lab.id)
                           return (
                             <button
@@ -256,7 +252,7 @@ export function UsersPage({ canManage = false, activeLab = 'lar' }: { canManage?
                   </div>
                 </div>
                 <span><code className="code-tag">{user.matricula}</code></span>
-                <span><span className={`directory-role ${user.account_role}`}>{roleName(user.account_role)}</span></span>
+                <span><span className={`directory-role ${user.account_role}`}>{getAffiliationLabel(user.affiliation, user.account_role)}</span></span>
                 <span className="directory-projects">
                   {user.projects.length
                     ? user.projects.map((project) => <span className="project-chip" key={project}>{project}</span>)

@@ -1,4 +1,6 @@
-import type { LabId, Laboratory, Role } from '../types'
+import { doc, getDoc, setDoc } from 'firebase/firestore'
+import type { Firestore } from 'firebase/firestore'
+import type { AffiliationType, LabId, LabPalette, Laboratory, Role } from '../types'
 
 export const LABORATORIES: Laboratory[] = [
   {
@@ -6,25 +8,75 @@ export const LABORATORIES: Laboratory[] = [
     code: 'LAR',
     name: 'Laboratório de Aprendizagem Robótica',
     short_description: 'Robótica, eletrônica, sensores e manufatura aditiva',
+    faculty: 'FANAT · UERN',
+    accepts_partnerships: true,
+    partnership_notes: 'Aberto a projetos de robótica educacional, prototipagem e extensão.',
     palette: 'ocean',
+    status: 'approved',
   },
   {
     id: 'lumen',
     code: 'LUMEN',
     name: 'Laboratório LUMEN',
     short_description: 'Sistemas inteligentes, computação e pesquisa aplicada',
-    palette: 'violet',
+    faculty: 'FANAT · UERN',
+    accepts_partnerships: true,
+    partnership_notes: 'Parcerias em IA, sistemas inteligentes e pesquisa aplicada.',
+    palette: 'emerald',
+    status: 'approved',
   },
   {
     id: 'lita',
     code: 'LITA',
     name: 'Laboratório LITA',
-    short_description: 'Inovação tecnológica, IoT e automação',
-    palette: 'emerald',
+    short_description: 'Inovação tecnológica, IoT e tecnologias assistivas',
+    faculty: 'FANAT · UERN',
+    accepts_partnerships: true,
+    partnership_notes: 'Parcerias em tecnologias assistivas, acessibilidade e IoT.',
+    palette: 'violet',
+    status: 'approved',
   },
 ]
 
 export const DEFAULT_LAB_ID: LabId = 'lar'
+
+/**
+ * Ensures the 3 base laboratories (LAR, LUMEN, LITA) exist in Firestore.
+ */
+export async function ensureDefaultLaboratories(firestore: Firestore): Promise<void> {
+  await Promise.all(
+    LABORATORIES.map(async (lab) => {
+      const ref = doc(firestore, 'laboratories', lab.id)
+      const snap = await getDoc(ref)
+      if (!snap.exists()) {
+        await setDoc(ref, {
+          ...lab,
+          created_at: new Date().toISOString(),
+        })
+      }
+    }),
+  )
+}
+
+/**
+ * Maps a lab palette to one of the 3 UI accent themes.
+ */
+export function getPaletteAccent(palette?: LabPalette, labId?: string): 'blue' | 'green' | 'purple' {
+  if (labId === 'lumen' || palette === 'emerald' || palette === 'amber') return 'green'
+  if (labId === 'lita' || palette === 'violet' || palette === 'rose') return 'purple'
+  return 'blue'
+}
+
+/**
+ * Returns a human-readable label for a user's affiliation.
+ */
+export function getAffiliationLabel(affiliation?: AffiliationType, role?: Role): string {
+  if (affiliation === 'professor' || role === 'professor') return 'Professor'
+  if (affiliation === 'bolsista') return 'Bolsista'
+  if (affiliation === 'voluntario') return 'Voluntário'
+  if (role === 'administrador') return 'Administrador'
+  return 'Aluno'
+}
 
 /**
  * Returns the normalized lab ID for a document, defaulting legacy records to 'lar'.
@@ -53,17 +105,20 @@ export function hasLabAccess(
 }
 
 /**
- * Returns metadata for a laboratory ID.
+ * Returns metadata for a laboratory ID, preferring live Firestore labs.
  */
-export function getLabInfo(labId?: string | null): Laboratory {
+export function getLabInfo(labId?: string | null, labsList: Laboratory[] = LABORATORIES): Laboratory {
   const id = getItemLabId(labId)
   return (
-    LABORATORIES.find((lab) => lab.id === id) ?? {
+    labsList.find((lab) => lab.id === id)
+    ?? LABORATORIES.find((lab) => lab.id === id)
+    ?? {
       id,
       code: id.toUpperCase(),
       name: `Laboratório ${id.toUpperCase()}`,
       short_description: 'Laboratório de pesquisa',
       palette: 'ocean',
+      status: 'approved',
     }
   )
 }

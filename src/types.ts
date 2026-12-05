@@ -7,10 +7,17 @@ export type Laboratory = {
   code: string
   name: string
   short_description: string
+  faculty?: string
+  accepts_partnerships?: boolean
+  partnership_notes?: string
   palette: LabPalette
+  owner_uid?: string
+  status?: 'approved' | 'pending'
   created_at?: string
   created_by?: string
 }
+
+export type AffiliationType = 'professor' | 'bolsista' | 'voluntario'
 
 export type ActiveWorkspace = LabId | 'interlabs'
 
@@ -94,6 +101,7 @@ export type AccessProfile = {
   full_name: string
   email: string
   account_role: Role
+  affiliation?: AffiliationType
   status: 'pending' | 'approved' | 'rejected'
   labs?: LabId[]
   created_at: string
@@ -125,6 +133,7 @@ export type Project = {
   labs?: LabId[]
   name: string
   description: string
+  show_in_showcase?: boolean
   created_by: string
   leader_id?: string
   created_at: string
@@ -157,6 +166,7 @@ export type PublicProfile = {
   matricula: string
   email?: string
   account_role: Role
+  affiliation?: AffiliationType
   labs?: LabId[]
   status: 'approved'
 }

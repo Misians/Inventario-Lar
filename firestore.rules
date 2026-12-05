@@ -156,7 +156,7 @@ service cloud.firestore {
           'id', 'matricula', 'full_name', 'email', 'account_role', 'status', 'created_at'
         ])
         && request.resource.data.keys().hasOnly([
-          'id', 'matricula', 'full_name', 'email', 'account_role', 'labs', 'status', 'created_at'
+          'id', 'matricula', 'full_name', 'email', 'account_role', 'affiliation', 'labs', 'status', 'created_at'
         ])
         && (!('labs' in request.resource.data) || request.resource.data.labs is list)
         && request.resource.data.id == uid
@@ -189,7 +189,7 @@ service cloud.firestore {
         && request.auth.uid == uid
         && request.auth.token.email_verified == true
         && request.resource.data.keys().hasAll(['id', 'full_name', 'matricula', 'email', 'account_role', 'status'])
-        && request.resource.data.keys().hasOnly(['id', 'full_name', 'matricula', 'email', 'account_role', 'labs', 'status'])
+        && request.resource.data.keys().hasOnly(['id', 'full_name', 'matricula', 'email', 'account_role', 'affiliation', 'labs', 'status'])
         && request.resource.data.id == uid
         && request.resource.data.status == 'approved'
         && existsAfter(profilePath(uid))
@@ -224,7 +224,7 @@ service cloud.firestore {
           'id', 'matricula', 'full_name', 'email', 'account_role', 'status', 'created_at'
         ])
         && request.resource.data.keys().hasOnly([
-          'id', 'matricula', 'full_name', 'email', 'account_role', 'labs', 'status', 'created_at'
+          'id', 'matricula', 'full_name', 'email', 'account_role', 'affiliation', 'labs', 'status', 'created_at'
         ])
         && request.resource.data.id == uid
         && request.resource.data.matricula is string
@@ -462,7 +462,7 @@ service cloud.firestore {
       allow get, list: if isApproved();
       allow create: if isStaff()
         && request.resource.data.keys().hasAll(['name', 'description', 'created_by', 'leader_id', 'created_at', 'updated_at'])
-        && request.resource.data.keys().hasOnly(['name', 'description', 'labs', 'created_by', 'leader_id', 'created_at', 'updated_at'])
+        && request.resource.data.keys().hasOnly(['name', 'description', 'labs', 'show_in_showcase', 'created_by', 'leader_id', 'created_at', 'updated_at'])
         && request.resource.data.name is string
         && request.resource.data.name.size() >= 2
         && request.resource.data.name.size() <= 150
@@ -475,12 +475,14 @@ service cloud.firestore {
         && request.resource.data.created_at is string
         && request.resource.data.updated_at is string;
       allow update: if isStaff()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'description', 'labs', 'leader_id', 'updated_at'])
-        && request.resource.data.name is string
-        && request.resource.data.name.size() >= 2
-        && request.resource.data.name.size() <= 150
-        && request.resource.data.description is string
-        && request.resource.data.description.size() <= 2000
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'description', 'labs', 'show_in_showcase', 'leader_id', 'updated_at'])
+        && (!('name' in request.resource.data.diff(resource.data).affectedKeys())
+          || (request.resource.data.name is string
+            && request.resource.data.name.size() >= 2
+            && request.resource.data.name.size() <= 150))
+        && (!('description' in request.resource.data.diff(resource.data).affectedKeys())
+          || (request.resource.data.description is string
+            && request.resource.data.description.size() <= 2000))
         && request.resource.data.leader_id is string
         && isApprovedProfessor(request.resource.data.leader_id)
         && (appRole() == 'administrador' || request.resource.data.leader_id == request.auth.uid)
@@ -544,6 +546,17 @@ service cloud.firestore {
           && request.resource.data.created_at is string;
         allow update, delete: if isStaff();
       }
+    }
+
+    match /laboratories/{labId} {
+      allow read: if true;
+      allow create: if signedIn()
+        && (isStaff()
+          || (request.resource.data.status == 'pending'
+            && request.resource.data.owner_uid == request.auth.uid));
+      allow update: if isStaff()
+        && (appRole() == 'administrador' || hasLabAccess(labId));
+      allow delete: if false;
     }
 
     match /notifications/{notificationId} {

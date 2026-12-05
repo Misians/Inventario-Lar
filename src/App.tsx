@@ -6,8 +6,8 @@ import { Accessibility, AlertCircle, ArrowDownToLine, BarChart3, Bell, CalendarD
 import naoRobotImg from './assets/nao-robot.png'
 import { auth, db, isFirebaseConfigured } from './lib/firebase'
 import { generateEquipmentCode, generateUnitCodes, getEquipmentUnitCodes } from './lib/codes'
-import { LABORATORIES, getItemLabId, getLabInfo, getUserLabs, hasLabAccess } from './lib/labs'
-import type { AccessProfile, AppNotification, Equipment, FilamentStock, LabId, Loan, Reservation, ReservationFilamentItem, Role, Tab, UiPreferences } from './types'
+import { LABORATORIES, ensureDefaultLaboratories, getAffiliationLabel, getItemLabId, getLabInfo, getPaletteAccent, getUserLabs, hasLabAccess } from './lib/labs'
+import type { AccessProfile, AppNotification, Equipment, FilamentStock, LabId, LabPalette, Laboratory, Loan, Reservation, ReservationFilamentItem, Role, Tab, UiPreferences } from './types'
 import { EquipmentTable } from './components/EquipmentTable'
 import { AccessRequests, AccessStatus, Login, Modal, Nav, PasswordChangeForm, SectionHeading, Stat, UernLogo } from './components/ui'
 import { getInitials } from './utils/format'
@@ -122,6 +122,7 @@ function App() {
           full_name: request.full_name,
           email: request.email,
           account_role: request.account_role,
+          affiliation: request.affiliation ?? (request.account_role === 'professor' ? 'professor' : 'bolsista'),
           labs: getUserLabs(request),
           status: 'approved',
           created_at: request.created_at,
@@ -152,6 +153,7 @@ function App() {
                 matricula: newProfile.matricula,
                 email: newProfile.email,
                 account_role: newProfile.account_role,
+                affiliation: newProfile.affiliation ?? (newProfile.account_role === 'professor' ? 'professor' : 'bolsista'),
                 labs: newProfile.labs ?? ['lar'],
                 status: 'approved',
               })
@@ -229,7 +231,8 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
   const [teachers, setTeachers] = useState<AccessProfile[]>([])
   const [accessRequests, setAccessRequests] = useState<AccessProfile[]>([])
   const [notifications, setNotifications] = useState<AppNotification[]>([])
-  const userLabs = useMemo(() => (role === 'administrador' ? LABORATORIES.map((lab) => lab.id) : getUserLabs(profile)), [profile, role])
+  const [laboratories, setLaboratories] = useState<Laboratory[]>(LABORATORIES)
+  const userLabs = useMemo(() => (role === 'administrador' ? laboratories.map((lab) => lab.id) : getUserLabs(profile)), [profile, role, laboratories])
   const [activeLab, setActiveLab] = useState<LabId>(() => userLabs[0] ?? 'lar')
   const [pendingLabSwitch, setPendingLabSwitch] = useState<LabId | null>(null)
   const [labMenuOpen, setLabMenuOpen] = useState(false)
@@ -316,6 +319,7 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
   const loadData = useCallback(async () => {
     if (!db) return
     try {
+      await ensureDefaultLaboratories(db).catch(() => null)
       const equipmentQuery = query(collection(db, 'equipment'), where('lab_id', '==', activeLab))
       const loansQuery = role === 'aluno'
         ? query(collection(db, 'loans'), where('borrower_id', '==', profile.id), where('lab_id', '==', activeLab))
@@ -326,7 +330,8 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
       const filamentQuery = query(collection(db, 'filament_stock'), where('lab_id', '==', activeLab))
       const notificationsQuery = query(collection(db, 'notifications'), where('lab_id', '==', activeLab))
 
-      const [equipmentSnapshot, loansSnapshot, reservationsSnapshot, filamentSnapshot, teachersSnapshot, requestsSnapshot, notificationsSnapshot] = await Promise.all([
+      const [labsSnapshot, equipmentSnapshot, loansSnapshot, reservationsSnapshot, filamentSnapshot, teachersSnapshot, requestsSnapshot, notificationsSnapshot] = await Promise.all([
+        getDocs(collection(db, 'laboratories')).catch(() => null),
         getDocs(equipmentQuery),
         getDocs(loansQuery),
         getDocs(reservationsQuery),
@@ -344,6 +349,19 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
           ? getDocs(notificationsQuery).catch(() => null)
           : Promise.resolve(null),
       ])
+
+      if (labsSnapshot && !labsSnapshot.empty) {
+        const loadedLabs = labsSnapshot.docs
+          .map((item) => ({ ...item.data(), id: item.id }) as Laboratory)
+          .filter((lab) => lab.status !== 'pending' || role === 'administrador' || userLabs.includes(lab.id))
+        const mergedLabs = [...LABORATORIES]
+        loadedLabs.forEach((lab) => {
+          const idx = mergedLabs.findIndex((m) => m.id === lab.id)
+          if (idx >= 0) mergedLabs[idx] = lab
+          else mergedLabs.push(lab)
+        })
+        setLaboratories(mergedLabs)
+      }
 
       const byDateDesc = (a?: string, b?: string) => new Date(b ?? 0).getTime() - new Date(a ?? 0).getTime()
       const byDateAsc = (a?: string, b?: string) => new Date(a ?? 0).getTime() - new Date(b ?? 0).getTime()
@@ -974,7 +992,17 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
           reviewed_at: new Date().toISOString(),
         })
       })
-      setNotice(`${request.account_role === 'aluno' ? 'Aluno' : 'Professor'} ${approve ? `aprovado (${finalLabs.map((id) => id.toUpperCase()).join(', ')})` : 'recusado'}.`)
+      if (approve) {
+        await Promise.all(
+          finalLabs.map(async (labId) => {
+            const labSnap = await getDoc(doc(db!, 'laboratories', labId))
+            if (labSnap.exists() && labSnap.data().status === 'pending') {
+              await updateDoc(doc(db!, 'laboratories', labId), { status: 'approved' })
+            }
+          }),
+        ).catch(() => null)
+      }
+      setNotice(`${getAffiliationLabel(request.affiliation, request.account_role)} ${approve ? `aprovado (${finalLabs.map((id) => id.toUpperCase()).join(', ')})` : 'recusado'}.`)
       await loadData()
     } catch (reviewError) {
       setError(reviewError instanceof Error ? reviewError.message : 'Não foi possível analisar a solicitação.')
@@ -1018,7 +1046,37 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
     }
   }
 
-  const activeLabInfo = getLabInfo(activeLab)
+  const saveLabSettings = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!db || !canManage) return
+    const form = new FormData(event.currentTarget)
+    const faculty = String(form.get('faculty') ?? '').trim()
+    const shortDescription = String(form.get('short_description') ?? '').trim()
+    const acceptsPartnerships = form.get('accepts_partnerships') === 'on'
+    const partnershipNotes = String(form.get('partnership_notes') ?? '').trim()
+    const palette = String(form.get('palette') || activeLabInfo.palette) as LabPalette
+    try {
+      await setDoc(
+        doc(db, 'laboratories', activeLabInfo.id),
+        {
+          ...activeLabInfo,
+          faculty,
+          short_description: shortDescription || activeLabInfo.short_description,
+          accepts_partnerships: acceptsPartnerships,
+          partnership_notes: partnershipNotes,
+          palette,
+          status: activeLabInfo.status ?? 'approved',
+        },
+        { merge: true },
+      )
+      setNotice(`Informações de ${activeLabInfo.code} atualizadas.`)
+      await loadData()
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : 'Não foi possível salvar as configurações do laboratório.')
+    }
+  }
+
+  const activeLabInfo = getLabInfo(activeLab, laboratories)
 
   const titles: Record<Tab, { title: string; subtitle: string }> = {
     overview: { title: 'Visão geral', subtitle: `Resumo em tempo real de equipamentos, empréstimos e atividades (${activeLabInfo.code}).` },
@@ -1033,8 +1091,8 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
     projects: { title: 'Projetos', subtitle: 'Frentes de pesquisa por laboratório, líderes, membros filiados e documentação.' },
   }
 
-  const roleLabel = role === 'administrador' ? 'Administrador' : role === 'professor' ? 'Professor' : 'Aluno'
-  const effectiveAccent = activeLab === 'lar' ? 'blue' : activeLab === 'lumen' ? 'green' : 'purple'
+  const roleLabel = getAffiliationLabel(profile.affiliation, role)
+  const effectiveAccent = getPaletteAccent(activeLabInfo.palette, activeLabInfo.id)
 
   return (
     <div className="app-shell" data-theme={preferences.theme} data-accent={effectiveAccent} data-density={preferences.density}>
@@ -1129,7 +1187,7 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
                 <div className="lab-dropdown-menu" role="listbox" aria-label="Laboratórios vinculados">
                   <div className="lab-dropdown-header">Seus laboratórios</div>
                   {userLabs.map((labId) => {
-                    const lab = getLabInfo(labId)
+                    const lab = getLabInfo(labId, laboratories)
                     const isCurrent = activeLab === lab.id
                     return (
                       <button
@@ -1257,7 +1315,10 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
               <div className="lab-hero-content">
                 <div className="lab-hero-status">
                   <span className="pulse-dot" />
-                  <span>{activeLabInfo.code} · Operação em tempo real</span>
+                  <span>{activeLabInfo.code} · {activeLabInfo.faculty || 'UERN'}</span>
+                  <span className={`hero-partner-pill ${activeLabInfo.accepts_partnerships !== false ? 'open' : 'closed'}`}>
+                    {activeLabInfo.accepts_partnerships !== false ? 'Aceita parcerias' : 'Parcerias fechadas'}
+                  </span>
                 </div>
                 <h2>{activeLabInfo.name}</h2>
                 <p>{activeLabInfo.short_description}</p>
@@ -1511,9 +1572,9 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
             onNavigate={(target) => selectTab(target)}
           />
         )}
-        {tab === 'access' && canManage && <AccessRequests requests={scopedAccessRequests} onReview={reviewAccessRequest} />}
-        {tab === 'users' && <UsersPage canManage={canManage} activeLab={activeLab} />}
-        {tab === 'projects' && <ProjectsPage profile={profile} canManage={canManage} activeLab={activeLab} />}
+        {tab === 'access' && canManage && <AccessRequests requests={scopedAccessRequests} laboratories={laboratories} onReview={reviewAccessRequest} />}
+        {tab === 'users' && <UsersPage canManage={canManage} activeLab={activeLab} laboratories={laboratories} />}
+        {tab === 'projects' && <ProjectsPage profile={profile} canManage={canManage} activeLab={activeLab} laboratories={laboratories} />}
 
         {tab === 'settings' && (
           <div className="settings-grid">
@@ -1613,6 +1674,47 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
               </button>
               {passwordChangeOpen && <PasswordChangeForm onClose={() => setPasswordChangeOpen(false)} />}
             </section>
+
+            {canManage && (
+              <section className="settings-card" style={{ gridColumn: '1 / -1' }}>
+                <div className="settings-heading">
+                  <span className="settings-icon"><FolderKanban size={19} /></span>
+                  <div>
+                    <h2>Perfil e Parcerias do Laboratório ({activeLabInfo.code})</h2>
+                    <p>Defina a faculdade, descrição, cor do tema e se o laboratório aceita parcerias.</p>
+                  </div>
+                </div>
+                <form key={activeLabInfo.id} className="lab-settings-form" onSubmit={saveLabSettings}>
+                  <div className="modal-row-2">
+                    <label>
+                      Faculdade / Departamento
+                      <input name="faculty" defaultValue={activeLabInfo.faculty ?? ''} placeholder="Ex.: FANAT · UERN" maxLength={120} />
+                    </label>
+                    <label>
+                      Cor do laboratório
+                      <select name="palette" defaultValue={activeLabInfo.palette ?? 'ocean'}>
+                        <option value="ocean">Azul</option>
+                        <option value="emerald">Verde</option>
+                        <option value="violet">Roxo</option>
+                      </select>
+                    </label>
+                  </div>
+                  <label>
+                    Descrição e foco de pesquisa
+                    <input name="short_description" defaultValue={activeLabInfo.short_description} maxLength={240} required />
+                  </label>
+                  <label className="reservation-finish-spool">
+                    <input name="accepts_partnerships" type="checkbox" defaultChecked={activeLabInfo.accepts_partnerships !== false} />
+                    Este laboratório aceita parcerias externas e interinstitucionais
+                  </label>
+                  <label>
+                    Detalhes sobre parcerias (opcional)
+                    <input name="partnership_notes" defaultValue={activeLabInfo.partnership_notes ?? ''} placeholder="Áreas de interesse, editais, contato..." maxLength={240} />
+                  </label>
+                  <button type="submit" className="primary-button">Salvar configurações do {activeLabInfo.code}</button>
+                </form>
+              </section>
+            )}
           </div>
         )}
         </div>
@@ -1624,7 +1726,7 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
             <label>
               Laboratório proprietário
               <select name="lab_id" defaultValue={activeLab} required>
-                {LABORATORIES.map((lab) => (
+                {laboratories.map((lab) => (
                   <option key={lab.id} value={lab.id}>{lab.code} — {lab.name}</option>
                 ))}
               </select>
@@ -1930,11 +2032,11 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
             <div className="lab-switch-route">
               <span className="lab-badge" data-lab={activeLab}>{activeLabInfo.code}</span>
               <span className="lab-switch-arrow">→</span>
-              <span className="lab-badge" data-lab={pendingLabSwitch}>{getLabInfo(pendingLabSwitch).code}</span>
+              <span className="lab-badge" data-lab={pendingLabSwitch}>{getLabInfo(pendingLabSwitch, laboratories).code}</span>
             </div>
             <p>
               Deseja realmente sair do <strong>{activeLabInfo.name}</strong> e ir para o{' '}
-              <strong>{getLabInfo(pendingLabSwitch).name}</strong>?
+              <strong>{getLabInfo(pendingLabSwitch, laboratories).name}</strong>?
             </p>
             <small>
               Os equipamentos, empréstimos, reservas 3D, projetos e usuários exibidos serão atualizados para o laboratório selecionado.

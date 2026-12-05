@@ -4,11 +4,11 @@ import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, orderBy, query, se
 import { ArrowLeft, ExternalLink, FileText, FolderKanban, Plus, Search, Trash2, Users } from 'lucide-react'
 import { db } from '../lib/firebase'
 import { LABORATORIES, getLabInfo, getUserLabs } from '../lib/labs'
-import type { AccessProfile, ActiveWorkspace, LabId, Project, ProjectDocument, ProjectMember, PublicProfile } from '../types'
+import type { AccessProfile, ActiveWorkspace, LabId, Laboratory, Project, ProjectDocument, ProjectMember, PublicProfile } from '../types'
 import { Empty } from '../components/ui'
 import { getInitials } from '../utils/format'
 
-export function ProjectsPage({ profile, canManage, activeLab = 'interlabs' }: { profile: AccessProfile; canManage: boolean; activeLab?: ActiveWorkspace }) {
+export function ProjectsPage({ profile, canManage, activeLab = 'interlabs', laboratories = LABORATORIES }: { profile: AccessProfile; canManage: boolean; activeLab?: ActiveWorkspace; laboratories?: Laboratory[] }) {
   const [projects, setProjects] = useState<Project[]>([])
   const [professors, setProfessors] = useState<PublicProfile[]>([])
   const [students, setStudents] = useState<PublicProfile[]>([])
@@ -19,6 +19,7 @@ export function ProjectsPage({ profile, canManage, activeLab = 'interlabs' }: { 
   const [pendingMembers, setPendingMembers] = useState<ProjectMember[]>([])
   const [showProjectForm, setShowProjectForm] = useState(false)
   const [projectLabs, setProjectLabs] = useState<LabId[]>(() => [activeLab === 'interlabs' ? 'lar' : activeLab])
+  const [showInShowcase, setShowInShowcase] = useState(true)
   const [showEditForm, setShowEditForm] = useState(false)
   const [showDocumentForm, setShowDocumentForm] = useState(false)
   const [error, setError] = useState('')
@@ -117,16 +118,30 @@ export function ProjectsPage({ profile, canManage, activeLab = 'interlabs' }: { 
     if (!leader) return setError('Selecione um professor aprovado como líder do projeto.')
     try {
       const reference = await addDoc(collection(db, 'projects'), {
-        name, description, labs: projectLabs, created_by: profile.id, leader_id: leader.id,
+        name, description, labs: projectLabs, show_in_showcase: showInShowcase, created_by: profile.id, leader_id: leader.id,
         created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
       })
       setNotice('Projeto criado com sucesso.')
       setShowProjectForm(false)
       await loadProjects()
-      const project = { id: reference.id, name, description, labs: projectLabs, created_by: profile.id, leader_id: leader.id, created_at: new Date().toISOString(), updated_at: new Date().toISOString() }
+      const project = { id: reference.id, name, description, labs: projectLabs, show_in_showcase: showInShowcase, created_by: profile.id, leader_id: leader.id, created_at: new Date().toISOString(), updated_at: new Date().toISOString() }
       setSelectedProject(project)
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : 'Não foi possível criar o projeto.')
+    }
+  }
+
+  const toggleShowcase = async (project: Project) => {
+    if (!db || !canManage) return
+    const next = !project.show_in_showcase
+    try {
+      await updateDoc(doc(db, 'projects', project.id), {
+        show_in_showcase: next,
+        updated_at: new Date().toISOString(),
+      })
+      setProjects((prev) => prev.map((item) => (item.id === project.id ? { ...item, show_in_showcase: next } : item)))
+    } catch (updateError) {
+      setError(updateError instanceof Error ? updateError.message : 'Não foi possível atualizar a vitrine do projeto.')
     }
   }
 
@@ -493,7 +508,7 @@ export function ProjectsPage({ profile, canManage, activeLab = 'interlabs' }: { 
               <div className="login-labs-picker">
                 <span>Laboratórios do projeto</span>
                 <div className="lab-toggle-pills">
-                  {LABORATORIES.map((lab) => (
+                  {laboratories.map((lab) => (
                     <button
                       key={lab.id}
                       type="button"
@@ -505,6 +520,10 @@ export function ProjectsPage({ profile, canManage, activeLab = 'interlabs' }: { 
                   ))}
                 </div>
               </div>
+              <label className="reservation-finish-spool">
+                <input type="checkbox" checked={showInShowcase} onChange={(event) => setShowInShowcase(event.target.checked)} />
+                Destacar na vitrine pública de projetos relevantes do laboratório
+              </label>
               <label>
                 Descrição dos trabalhos
                 <textarea name="description" placeholder="Objetivos, tecnologias utilizadas e atividades previstas..." maxLength={2000} rows={4} required />
@@ -529,9 +548,12 @@ export function ProjectsPage({ profile, canManage, activeLab = 'interlabs' }: { 
                       <span className="settings-icon"><FolderKanban size={18} /></span>
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                         {(project.labs && project.labs.length > 0 ? project.labs : ['lar']).map((labId) => {
-                          const lab = getLabInfo(labId)
+                          const lab = getLabInfo(labId, laboratories)
                           return <span key={labId} className="lab-badge" data-lab={lab.id}>{lab.code}</span>
                         })}
+                        {project.show_in_showcase && (
+                          <span className="project-status approved">Vitrine</span>
+                        )}
                         <span className={`project-status ${status ?? 'none'}`}>
                           {status === 'approved' ? 'Filiado' : status === 'pending' ? 'Aguardando aprovação' : status === 'rejected' ? 'Recusado' : 'Aberto'}
                         </span>
@@ -555,6 +577,9 @@ export function ProjectsPage({ profile, canManage, activeLab = 'interlabs' }: { 
                       ) : (
                         <>
                           <button className="text-button" onClick={() => { void loadProjectDetails(project) }}>Gerenciar projeto →</button>
+                          <button className="secondary-button compact-btn" onClick={() => { void toggleShowcase(project) }}>
+                            {project.show_in_showcase ? 'Ocultar da vitrine' : 'Mostrar na vitrine'}
+                          </button>
                           <button className="reject-button" onClick={() => { void deleteProject(project) }}>Excluir</button>
                         </>
                       )}
