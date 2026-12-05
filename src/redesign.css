@@ -1463,3 +1463,137 @@
   color: var(--muted);
   margin-top: 4px;
 }
+
+/* Lab Resource Modules (Workstations, Laser/CNC, Paper Printer) */
+.resource-module-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.resource-add-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.resource-add-form h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.resource-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 10px;
+}
+
+.resource-form-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.resource-form-grid input,
+.resource-form-grid select {
+  height: 36px;
+  padding: 0 11px;
+  border-radius: 9px;
+  border: 1px solid var(--line-strong);
+  background: var(--bg-input);
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.workstations-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 14px;
+}
+
+.workstation-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  background: var(--bg-surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-xs);
+}
+
+.workstation-card.assigned {
+  border-color: var(--accent-border);
+}
+
+.workstation-head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.workstation-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.workstation-title strong,
+.workstation-title small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.workstation-title strong {
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.workstation-title small {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.workstation-assignee {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--bg-surface-subtle);
+  border: 1px solid var(--line);
+}
+
+.assignee-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  color: var(--ink);
+  flex-wrap: wrap;
+}
+
+.assignee-badge svg {
+  color: var(--accent);
+}
+
+.workstation-controls {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.workstation-controls select {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1px solid var(--line-strong);
+  background: var(--bg-input);
+  color: var(--ink);
+  font-size: 12.5px;
+}

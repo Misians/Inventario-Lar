@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { onAuthStateChanged, reload, sendEmailVerification, signOut } from 'firebase/auth'
 import { addDoc, arrayUnion, collection, doc, getDoc, getDocs, orderBy, query, runTransaction, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore'
-import { Accessibility, AlertCircle, ArrowDownToLine, BarChart3, Bell, CalendarDays, Check, ChevronDown, ClipboardList, Download, FileText, FolderKanban, Globe, Lightbulb, LogOut, Mail, Menu, Moon, Package, PanelLeftClose, PanelLeftOpen, Plus, Printer, Search, Settings, Settings2, ShieldCheck, Sun, UserRoundCheck, Users, X } from 'lucide-react'
+import { Accessibility, AlertCircle, ArrowDownToLine, BarChart3, Bell, CalendarDays, Check, ChevronDown, ClipboardList, Download, FileText, FolderKanban, Globe, Lightbulb, LogOut, Mail, Menu, Monitor, Moon, Package, PanelLeftClose, PanelLeftOpen, Plus, Printer, Scissors, Search, Settings, Settings2, ShieldCheck, Sun, UserRoundCheck, Users, X } from 'lucide-react'
 import naoRobotImg from './assets/nao-robot.png'
 import { auth, db, isFirebaseConfigured } from './lib/firebase'
 import { generateEquipmentCode, generateUnitCodes, getEquipmentUnitCodes } from './lib/codes'
@@ -12,12 +12,15 @@ import { EquipmentTable } from './components/EquipmentTable'
 import { AccessRequests, AccessStatus, Login, Modal, Nav, PasswordChangeForm, SectionHeading, Stat, UernLogo } from './components/ui'
 import { getInitials } from './utils/format'
 import { HistoryPage } from './pages/HistoryPage'
+import { LaserCncPage } from './pages/LaserCncPage'
 import { NetworkPage } from './pages/NetworkPage'
 import { NotificationsPage } from './pages/NotificationsPage'
+import { PaperPrinterPage } from './pages/PaperPrinterPage'
 import { PrinterPage } from './pages/PrinterPage'
 import { ReportsPage } from './pages/ReportsPage'
 import { ProjectsPage } from './pages/ProjectsPage'
 import { UsersPage } from './pages/UsersPage'
+import { WorkstationsPage } from './pages/WorkstationsPage'
 import { exportCsv, exportPdf } from './utils/reports'
 
 const DEFAULT_EQUIPMENT_CATEGORIES = [
@@ -1147,6 +1150,9 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
   const activeResources = useMemo(() => getLabResources(activeLabInfo), [activeLabInfo])
   const hasEquipmentLoans = activeResources.includes('equipment_loans')
   const hasPrinter3d = activeResources.includes('printer_3d')
+  const hasPaperPrinter = activeResources.includes('paper_printer')
+  const hasWorkstations = activeResources.includes('workstations')
+  const hasLaserCnc = activeResources.includes('laser_cnc')
   const hasProjects = activeResources.includes('projects')
   const extraLabResources = useMemo(
     () => LAB_RESOURCES.filter((item) => (
@@ -1162,6 +1168,9 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
     equipment: { title: 'Equipamentos', subtitle: 'Consulte o catálogo, laboratório responsável e registre movimentações.' },
     history: { title: 'Histórico de movimentações', subtitle: 'Rastreabilidade completa de retiradas, previsões e devoluções.' },
     printer: { title: 'Impressora 3D', subtitle: 'Agendamento supervisionado e gestão de saldo das bobinas de filamento.' },
+    paper_printer: { title: 'Impressora de Papel', subtitle: 'Marque utilizações, páginas e acompanhe as impressões do laboratório.' },
+    workstations: { title: 'Computadores e Bancadas', subtitle: 'Estações de trabalho e atribuição fixa de estudantes por computador.' },
+    laser: { title: 'Corte a Laser / CNC', subtitle: 'Programação de horários de corte, materiais e aprovação de uso.' },
     reports: { title: 'Relatórios e gráficos', subtitle: 'Indicadores consolidados e exportação de dados em CSV ou PDF.' },
     access: { title: 'Solicitações de acesso', subtitle: 'Defina os laboratórios de cada integrante e aprove cadastros pendentes.' },
     notifications: { title: 'Notificações', subtitle: 'Alertas de retiradas, reservas da impressora 3D e novos cadastros.' },
@@ -1230,6 +1239,15 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
               )}
               {hasPrinter3d && (
                 <Nav active={tab === 'printer'} click={() => selectTab('printer')} icon={<Printer size={18} />} badge={canManage ? pendingReservationsCount : 0} badgeTone="warning" title="Impressora 3D">Impressora 3D</Nav>
+              )}
+              {hasPaperPrinter && (
+                <Nav active={tab === 'paper_printer'} click={() => selectTab('paper_printer')} icon={<FileText size={18} />} title="Impressora de Papel">Impressora de Papel</Nav>
+              )}
+              {hasWorkstations && (
+                <Nav active={tab === 'workstations'} click={() => selectTab('workstations')} icon={<Monitor size={18} />} title="Computadores e Bancadas">Computadores</Nav>
+              )}
+              {hasLaserCnc && (
+                <Nav active={tab === 'laser'} click={() => selectTab('laser')} icon={<Scissors size={18} />} title="Corte a Laser / CNC">Corte a Laser / CNC</Nav>
               )}
 
               <span className="nav-section-label">Pesquisa & Gestão</span>
@@ -1385,7 +1403,7 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
 
           <div className="workspace-header-right">
             <div className="workspace-cta-row">
-              {tab === 'network' || tab === 'access' || tab === 'settings' || tab === 'users' || tab === 'projects' || tab === 'history' || tab === 'notifications' ? null : tab === 'reports' ? (
+              {tab === 'network' || tab === 'access' || tab === 'settings' || tab === 'users' || tab === 'projects' || tab === 'history' || tab === 'notifications' || tab === 'paper_printer' || tab === 'workstations' || tab === 'laser' ? null : tab === 'reports' ? (
                 <div className="report-actions">
                   <button className="secondary-button" onClick={() => exportCsv(equipment, loans, reservations)}><Download size={16} /> Exportar CSV</button>
                   <button className="primary-button" onClick={() => exportPdf(equipment, loans, reservations)}><FileText size={16} /> Gerar PDF</button>
@@ -1685,6 +1703,31 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
             onDecide={decideReservation}
             onAddStock={addFilamentStock}
             onAdjustStock={adjustFilamentStock}
+          />
+        )}
+
+        {tab === 'paper_printer' && hasPaperPrinter && (
+          <PaperPrinterPage
+            activeLab={activeLab}
+            profile={profile}
+            canManage={canManage}
+            formatDate={formatDate}
+          />
+        )}
+
+        {tab === 'workstations' && hasWorkstations && (
+          <WorkstationsPage
+            activeLab={activeLab}
+            canManage={canManage}
+          />
+        )}
+
+        {tab === 'laser' && hasLaserCnc && (
+          <LaserCncPage
+            activeLab={activeLab}
+            profile={profile}
+            canManage={canManage}
+            formatDate={formatDate}
           />
         )}
 

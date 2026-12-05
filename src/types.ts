@@ -117,7 +117,59 @@ export type AccessProfile = {
   created_at: string
 }
 
-export type Tab = 'network' | 'overview' | 'equipment' | 'history' | 'printer' | 'reports' | 'access' | 'settings' | 'users' | 'projects' | 'notifications'
+export type Tab =
+  | 'network'
+  | 'overview'
+  | 'equipment'
+  | 'history'
+  | 'printer'
+  | 'paper_printer'
+  | 'workstations'
+  | 'laser'
+  | 'reports'
+  | 'access'
+  | 'settings'
+  | 'users'
+  | 'projects'
+  | 'notifications'
+
+export type LabWorkstation = {
+  id: string
+  lab_id: LabId
+  name: string
+  location: string
+  specs?: string
+  assigned_uid: string | null
+  assigned_name: string | null
+  assigned_matricula: string | null
+  updated_at: string
+}
+
+export type LaserReservation = {
+  id: string
+  lab_id: LabId
+  user_id: string
+  user_name: string
+  reservation_date: string
+  start_time: string
+  end_time: string
+  material: string
+  purpose: string
+  status: 'pending' | 'approved' | 'rejected'
+  created_at: string
+}
+
+export type PaperPrintLog = {
+  id: string
+  lab_id: LabId
+  user_id: string
+  user_name: string
+  pages: number
+  color_mode: 'pb' | 'color'
+  purpose: string
+  status: 'scheduled' | 'completed'
+  created_at: string
+}
 
 export type NotificationType = 'loan_created' | 'printer_reservation' | 'access_request'
 

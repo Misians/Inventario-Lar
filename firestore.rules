@@ -576,6 +576,40 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    match /lab_workstations/{stationId} {
+      allow read: if isApproved() && hasLabAccess(itemLabId(resource.data));
+      allow create: if isStaff() && hasLabAccess(itemLabId(request.resource.data));
+      allow update, delete: if isStaff() && hasLabAccess(itemLabId(resource.data));
+    }
+
+    match /laser_reservations/{reservationId} {
+      allow read: if isApproved()
+        && hasLabAccess(itemLabId(resource.data))
+        && (resource.data.user_id == request.auth.uid || isStaff());
+      allow create: if isApproved()
+        && hasLabAccess(itemLabId(request.resource.data))
+        && request.resource.data.user_id == request.auth.uid
+        && request.resource.data.status == 'pending';
+      allow update: if isStaff()
+        && hasLabAccess(itemLabId(resource.data))
+        && request.resource.data.status in ['approved', 'rejected'];
+      allow delete: if false;
+    }
+
+    match /paper_print_logs/{logId} {
+      allow read: if isApproved()
+        && hasLabAccess(itemLabId(resource.data))
+        && (resource.data.user_id == request.auth.uid || isStaff());
+      allow create: if isApproved()
+        && hasLabAccess(itemLabId(request.resource.data))
+        && request.resource.data.user_id == request.auth.uid
+        && request.resource.data.status == 'scheduled';
+      allow update: if isStaff()
+        && hasLabAccess(itemLabId(resource.data))
+        && request.resource.data.status == 'completed';
+      allow delete: if false;
+    }
+
     match /notifications/{notificationId} {
       allow read: if isStaff() && hasLabAccess(itemLabId(resource.data));
       allow create: if signedIn()
