@@ -214,6 +214,7 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
   const [notifications, setNotifications] = useState<AppNotification[]>([])
   const userLabs = useMemo(() => (role === 'administrador' ? LABORATORIES.map((lab) => lab.id) : getUserLabs(profile)), [profile, role])
   const [activeLab, setActiveLab] = useState<LabId>(() => userLabs[0] ?? 'lar')
+  const [pendingLabSwitch, setPendingLabSwitch] = useState<LabId | null>(null)
   const [labMenuOpen, setLabMenuOpen] = useState(false)
   const labMenuRef = useRef<HTMLDivElement | null>(null)
   const [tab, setTab] = useState<Tab>('overview')
@@ -915,8 +916,10 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
                         aria-selected={isCurrent}
                         className={`lab-dropdown-item ${isCurrent ? 'active' : ''}`}
                         onClick={() => {
-                          setActiveLab(lab.id)
                           setLabMenuOpen(false)
+                          if (!isCurrent) {
+                            setPendingLabSwitch(lab.id)
+                          }
                         }}
                       >
                         <span className="lab-dot" data-lab={lab.id} />
@@ -1481,6 +1484,41 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
             )}
             <button className="primary-button full"><Mail size={16} /> Registrar solicitação</button>
           </form>
+        </Modal>
+      )}
+      {pendingLabSwitch && (
+        <Modal title="Trocar de laboratório" onClose={() => setPendingLabSwitch(null)}>
+          <div className="lab-switch-confirm">
+            <div className="lab-switch-route">
+              <span className="lab-badge" data-lab={activeLab}>{activeLabInfo.code}</span>
+              <span className="lab-switch-arrow">→</span>
+              <span className="lab-badge" data-lab={pendingLabSwitch}>{getLabInfo(pendingLabSwitch).code}</span>
+            </div>
+            <p>
+              Deseja realmente sair do <strong>{activeLabInfo.name}</strong> e ir para o{' '}
+              <strong>{getLabInfo(pendingLabSwitch).name}</strong>?
+            </p>
+            <small>
+              Os equipamentos, empréstimos, reservas 3D, projetos e usuários exibidos serão atualizados para o laboratório selecionado.
+            </small>
+            <div className="lab-switch-actions">
+              <button type="button" className="secondary-button" onClick={() => setPendingLabSwitch(null)}>
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="primary-button"
+                onClick={() => {
+                  setActiveLab(pendingLabSwitch)
+                  setCategoryFilter('all')
+                  setOverviewCategory('all')
+                  setPendingLabSwitch(null)
+                }}
+              >
+                Confirmar troca
+              </button>
+            </div>
+          </div>
         </Modal>
       )}
     </div>
