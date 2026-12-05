@@ -4,6 +4,7 @@ import { FileText, Search, Users } from 'lucide-react'
 import { db } from '../lib/firebase'
 import type { ProjectMember, PublicProfile } from '../types'
 import { Empty } from '../components/ui'
+import { getInitials } from '../utils/format'
 import { exportUsersPdf, type UserReportField } from '../utils/reports'
 
 type DirectoryEntry = PublicProfile & { projects: string[] }
@@ -75,46 +76,114 @@ export function UsersPage() {
     const terms = `${user.full_name} ${user.matricula} ${user.email ?? ''} ${user.projects.join(' ')}`.toLocaleLowerCase()
     return matchesRole && terms.includes(search.trim().toLocaleLowerCase())
   }), [roleFilter, search, users])
+
   const toggleReportField = (field: UserReportField) => {
     setReportFields((current) => current.includes(field)
       ? current.filter((value) => value !== field)
       : [...current, field])
   }
+
   const generatePdf = () => {
     if (!reportFields.length) {
       setError('Selecione pelo menos um campo para o PDF.')
       return
     }
-    if (!exportUsersPdf(filteredUsers, reportFields)) setError('O navegador bloqueou a janela do PDF. Permita pop-ups para este site e tente novamente.')
+    if (!exportUsersPdf(filteredUsers, reportFields)) {
+      setError('O navegador bloqueou a janela do PDF. Permita pop-ups para este site e tente novamente.')
+    }
   }
 
-  return <section className="directory-page">
-    <div className="directory-intro"><span className="directory-icon"><Users size={20} /></span><div><h2>Comunidade do laboratório</h2><p>Consulte os nomes, matrículas e projetos dos usuários aprovados.</p></div><strong>{users.length} usuários</strong></div>
-    <section className="directory-export settings-card">
-      <div><h3>Exportar lista em PDF</h3><p>Escolha as colunas. O PDF incluirá os resultados dos filtros atuais.</p></div>
-      <div className="directory-export-fields">
-        {([
-          ['full_name', 'Nome completo'],
-          ['email', 'E-mail'],
-          ['matricula', 'Matrícula'],
-          ['projects', 'Projetos filiados'],
-        ] as const).map(([field, label]) => <label key={field}><input type="checkbox" checked={reportFields.includes(field)} onChange={() => toggleReportField(field)} />{label}</label>)}
+  return (
+    <section className="directory-page">
+      <div className="directory-intro">
+        <span className="directory-icon"><Users size={20} /></span>
+        <div>
+          <h2>Comunidade do laboratório</h2>
+          <p>Consulte integrantes aprovados, matrículas institucionais e projetos vinculados.</p>
+        </div>
+        <strong>{filteredUsers.length} {filteredUsers.length === 1 ? 'integrante' : 'integrantes'}</strong>
       </div>
-      <button className="primary-button" disabled={!reportFields.length || loading} onClick={generatePdf}><FileText size={16} /> Gerar PDF</button>
+
+      <section className="directory-export settings-card">
+        <div>
+          <h3>Exportar diretório em PDF</h3>
+          <p>Escolha as colunas desejadas. O relatório respeita os filtros aplicados abaixo.</p>
+        </div>
+        <div className="directory-export-fields">
+          {([
+            ['full_name', 'Nome completo'],
+            ['email', 'E-mail'],
+            ['matricula', 'Matrícula'],
+            ['projects', 'Projetos filiados'],
+          ] as const).map(([field, label]) => (
+            <label key={field}>
+              <input type="checkbox" checked={reportFields.includes(field)} onChange={() => toggleReportField(field)} />
+              {label}
+            </label>
+          ))}
+        </div>
+        <button className="primary-button" disabled={!reportFields.length || loading} onClick={generatePdf}>
+          <FileText size={16} /> Gerar PDF
+        </button>
+      </section>
+
+      <div className="toolbar directory-toolbar">
+        <label className="search">
+          <Search size={17} />
+          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar por nome, matrícula ou projeto..." />
+        </label>
+        <div className="filter-pills">
+          {([
+            ['todos', 'Todos'],
+            ['professor', 'Professores'],
+            ['aluno', 'Alunos'],
+            ['administrador', 'Administradores'],
+          ] as const).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              className={`filter-pill ${roleFilter === value ? 'active' : ''}`}
+              onClick={() => setRoleFilter(value)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {error && <div className="error-note">{error}</div>}
+
+      {loading ? (
+        <div className="table-card"><div className="empty-state">Carregando comunidade...</div></div>
+      ) : (
+        <div className="table-card directory-table">
+          <div className="directory-head">
+            <span>INTEGRANTE</span>
+            <span>MATRÍCULA</span>
+            <span>PERFIL</span>
+            <span>PROJETOS FILIADOS</span>
+          </div>
+          {filteredUsers.length ? (
+            filteredUsers.map((user) => (
+              <div className="directory-row" key={user.id}>
+                <div className="directory-user-cell">
+                  <span className="avatar">{getInitials(user.full_name)}</span>
+                  <strong>{user.full_name}</strong>
+                </div>
+                <span><code className="code-tag">{user.matricula}</code></span>
+                <span><span className={`directory-role ${user.account_role}`}>{roleName(user.account_role)}</span></span>
+                <span className="directory-projects">
+                  {user.projects.length
+                    ? user.projects.map((project) => <span className="project-chip" key={project}>{project}</span>)
+                    : <span className="muted">Sem projeto vinculado</span>}
+                </span>
+              </div>
+            ))
+          ) : (
+            <Empty text="Nenhum integrante encontrado para os filtros selecionados." />
+          )}
+        </div>
+      )}
     </section>
-    <div className="toolbar directory-toolbar">
-      <label className="search"><Search size={17} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar por nome, matrícula ou projeto..." /></label>
-      <select aria-label="Filtrar por perfil" value={roleFilter} onChange={(event) => setRoleFilter(event.target.value as typeof roleFilter)}>
-        <option value="todos">Todos os perfis</option><option value="professor">Professores</option><option value="aluno">Alunos</option><option value="administrador">Administradores</option>
-      </select>
-    </div>
-    {error && <div className="error-note">{error}</div>}
-    {loading ? <div className="empty-state">Carregando usuários...</div> : <div className="table-card directory-table">
-      <div className="directory-head"><span>NOME COMPLETO</span><span>MATRÍCULA</span><span>PERFIL</span><span>PROJETOS FILIADOS</span></div>
-      {filteredUsers.length ? filteredUsers.map((user) => <div className="directory-row" key={user.id}>
-        <strong>{user.full_name}</strong><span>{user.matricula}</span><span><span className={`directory-role ${user.account_role}`}>{roleName(user.account_role)}</span></span>
-        <span className="directory-projects">{user.projects.length ? user.projects.map((project) => <span className="project-chip" key={project}>{project}</span>) : <span className="muted">Sem projeto</span>}</span>
-      </div>) : <Empty text="Nenhum usuário encontrado." />}
-    </div>}
-  </section>
+  )
 }

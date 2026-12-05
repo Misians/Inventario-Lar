@@ -2,12 +2,14 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { onAuthStateChanged, reload, sendEmailVerification, signOut } from 'firebase/auth'
 import { collection, doc, getDoc, getDocs, orderBy, query, runTransaction, setDoc, updateDoc, where } from 'firebase/firestore'
-import { AlertCircle, ArrowDownToLine, BarChart3, CalendarDays, Check, ClipboardList, Download, FileText, FolderKanban, Mail, Moon, Package, Plus, Printer, Search, Settings, Settings2, Sun, UserRoundCheck, Users, X } from 'lucide-react'
-import logo from './assets/logo-nome.png'
+import { AlertCircle, ArrowDownToLine, BarChart3, CalendarDays, Check, ClipboardList, Download, FileText, FolderKanban, LogOut, Mail, Menu, Moon, Package, Plus, Printer, Search, Settings, Settings2, ShieldCheck, Sun, UserRoundCheck, Users, X } from 'lucide-react'
+import logoDarkText from './assets/logo-nome-transparent.png'
+import logoLightText from './assets/logo-nome-light.png'
 import { auth, db, isFirebaseConfigured } from './lib/firebase'
-import type { AccessProfile, Equipment, Loan, Reservation, Role, Tab, UiPreferences } from './types'
+import type { AccessProfile, Equipment, FilamentStock, Loan, Reservation, Role, Tab, UiPreferences } from './types'
 import { EquipmentTable } from './components/EquipmentTable'
 import { AccessRequests, AccessStatus, Login, Modal, Nav, PasswordChangeForm, SectionHeading, Stat } from './components/ui'
+import { getInitials } from './utils/format'
 import { HistoryPage } from './pages/HistoryPage'
 import { PrinterPage } from './pages/PrinterPage'
 import { ReportsPage } from './pages/ReportsPage'
@@ -181,8 +183,8 @@ function App() {
   }
 
   if (!isFirebaseConfigured || !auth || !db) return <Login />
-  if (!authReady) return <div className="login-page"><p>Verificando sessão...</p></div>
-  if (authError && !user) return <div className="login-page"><div className="login-panel"><p className="login-error">{authError}</p><Login /></div></div>
+  if (!authReady) return <div className="login-page"><div className="login-panel login-panel-standalone"><p style={{ margin: 0, textAlign: 'center', fontWeight: 600 }}>Verificando sessão...</p></div></div>
+  if (authError && !user) return <div className="login-page"><div className="login-panel login-panel-standalone"><p className="login-error">{authError}</p><Login /></div></div>
   if (!user) return <Login />
 
   if (!user.emailVerified) return <AccessStatus status="unverified" message={authError} onSignOut={() => { void handleSignOut() }} onResend={() => { void resendVerification() }} onRefresh={() => { void syncAccount(user) }} />
@@ -201,12 +203,17 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
   const [equipment, setEquipment] = useState<Equipment[]>([])
   const [loans, setLoans] = useState<Loan[]>([])
   const [reservations, setReservations] = useState<Reservation[]>([])
+  const [filamentStock, setFilamentStock] = useState<FilamentStock[]>([])
   const [teachers, setTeachers] = useState<AccessProfile[]>([])
   const [accessRequests, setAccessRequests] = useState<AccessProfile[]>([])
   const [tab, setTab] = useState<Tab>('overview')
+  const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [search, setSearch] = useState('')
+  const [categoryFilter, setCategoryFilter] = useState<string>('all')
   const [modal, setModal] = useState<'equipment' | 'loan' | 'reservation' | null>(null)
   const [selected, setSelected] = useState<Equipment | null>(null)
+  const [reservationFilamentId, setReservationFilamentId] = useState('')
+  const [finishFilamentSpool, setFinishFilamentSpool] = useState(false)
   const [error, setError] = useState(initialError)
   const [notice, setNotice] = useState('')
   const [passwordChangeOpen, setPasswordChangeOpen] = useState(false)
@@ -237,10 +244,11 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
       const reservationsQuery = role === 'aluno'
         ? query(collection(db, 'printer_reservations'), where('user_id', '==', profile.id), orderBy('reservation_date', 'asc'))
         : query(collection(db, 'printer_reservations'), orderBy('reservation_date', 'asc'))
-      const [equipmentSnapshot, loansSnapshot, reservationsSnapshot, teachersSnapshot, requestsSnapshot] = await Promise.all([
+      const [equipmentSnapshot, loansSnapshot, reservationsSnapshot, filamentSnapshot, teachersSnapshot, requestsSnapshot] = await Promise.all([
         getDocs(query(collection(db, 'equipment'), orderBy('created_at', 'desc'))),
         getDocs(loansQuery),
         getDocs(reservationsQuery),
+        getDocs(query(collection(db, 'filament_stock'), orderBy('filament_type'))),
         getDocs(query(collection(db, 'profiles'), where('account_role', '==', 'professor'), where('status', '==', 'approved'), orderBy('full_name'))),
         canManage
           ? getDocs(query(
@@ -254,6 +262,7 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
       setEquipment(equipmentSnapshot.docs.map((item) => ({ ...item.data(), id: item.id }) as Equipment))
       setLoans(loansSnapshot.docs.map((item) => ({ ...item.data(), id: item.id }) as Loan))
       setReservations(reservationsSnapshot.docs.map((item) => ({ ...item.data(), id: item.id }) as Reservation))
+      setFilamentStock(filamentSnapshot.docs.map((item) => ({ ...item.data(), id: item.id }) as FilamentStock))
       setTeachers(teachersSnapshot.docs.map((item) => ({ ...item.data(), id: item.id }) as AccessProfile))
       setAccessRequests(requestsSnapshot?.docs.map((item) => ({ ...item.data(), id: item.id }) as AccessProfile) || [])
       setError('')
@@ -267,19 +276,34 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
     return () => window.clearTimeout(timer)
   }, [loadData])
 
-  const filtered = useMemo(
-    () => equipment.filter((item) => `${item.name} ${item.code} ${item.category}`.toLowerCase().includes(search.toLowerCase())),
-    [equipment, search],
+  const categories = useMemo(
+    () => Array.from(new Set(equipment.map((item) => item.category).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'pt-BR')),
+    [equipment],
   )
+
+  const filtered = useMemo(
+    () => equipment.filter((item) => {
+      const matchesCategory = categoryFilter === 'all' || item.category === categoryFilter
+      const matchesText = `${item.name} ${item.code} ${item.category} ${item.location}`.toLowerCase().includes(search.toLowerCase())
+      return matchesCategory && matchesText
+    }),
+    [equipment, search, categoryFilter],
+  )
+
   const available = equipment.reduce((sum, item) => sum + item.quantity_available, 0)
   const borrowed = equipment.reduce((sum, item) => sum + item.quantity_total - item.quantity_available, 0)
   const overdue = loans.filter((loan) => !loan.returned_at && new Date(loan.expected_return_at) < new Date()).length
+  const pendingReservationsCount = reservations.filter((item) => item.status === 'pending').length
+
   const formatDate = (value?: string | null) => value
     ? new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date(value))
     : '—'
-  const closeModal = () => { setModal(null); setSelected(null) }
+
+  const closeModal = () => { setModal(null); setSelected(null); setReservationFilamentId(''); setFinishFilamentSpool(false) }
   const openLoan = (item: Equipment) => { setSelected(item); setModal('loan') }
   const activeLoan = (item: Equipment) => loans.some((loan) => loan.equipment_id === item.id && !loan.returned_at)
+  const selectedReservationFilament = filamentStock.find((item) => item.id === reservationFilamentId)
+
   const updatePreferences = (next: UiPreferences) => {
     try {
       localStorage.setItem(`lar-ui-preferences:${profile.id}`, JSON.stringify(next))
@@ -289,6 +313,11 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
         ? `Não foi possível salvar as preferências neste navegador: ${preferenceError.message}`
         : 'Não foi possível salvar as preferências neste navegador.')
     }
+  }
+
+  const selectTab = (next: Tab) => {
+    setTab(next)
+    setMobileNavOpen(false)
   }
 
   const addEquipment = async (event: FormEvent<HTMLFormElement>) => {
@@ -313,6 +342,7 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
           created_at: new Date().toISOString(),
         })
       })
+      setNotice('Equipamento cadastrado no inventário.')
       await loadData()
       closeModal()
     } catch (saveError) {
@@ -352,6 +382,7 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
           quantity,
         })
       })
+      setNotice('Retirada registrada com sucesso.')
       await loadData()
       closeModal()
     } catch (loanError) {
@@ -380,6 +411,7 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
         })
         transaction.update(loanRef, { returned_at: new Date().toISOString() })
       })
+      setNotice('Devolução registrada no inventário.')
       await loadData()
     } catch (returnError) {
       setError(returnError instanceof Error ? returnError.message : 'Não foi possível registrar a devolução.')
@@ -387,9 +419,36 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
   }
 
   const decideReservation = async (reservation: Reservation, status: 'approved' | 'rejected') => {
-    if (!db || !canManage) return setError('Apenas professores e administradores podem decidir reservas.')
+    const firestore = db
+    if (!firestore || !canManage) return setError('Apenas professores e administradores podem decidir reservas.')
     try {
-      await updateDoc(doc(db, 'printer_reservations', reservation.id), { status })
+      const reservationRef = doc(firestore, 'printer_reservations', reservation.id)
+      await runTransaction(firestore, async (transaction) => {
+        const currentReservation = await transaction.get(reservationRef)
+        if (!currentReservation.exists() || currentReservation.data().status !== 'pending') {
+          throw new Error('Essa reserva já foi analisada.')
+        }
+
+        const current = currentReservation.data()
+        if (status === 'approved' && typeof current.filament_stock_id === 'string') {
+          const stockRef = doc(firestore, 'filament_stock', current.filament_stock_id)
+          const stockSnapshot = await transaction.get(stockRef)
+          if (!stockSnapshot.exists()) throw new Error('O filamento associado à reserva não existe mais no estoque.')
+          const availableGrams = stockSnapshot.data().quantity_grams
+          const requestedGrams = current.filament_requested_grams
+          if (availableGrams < requestedGrams || (current.filament_finish_spool && availableGrams <= 0)) {
+            throw new Error('Estoque insuficiente para aprovar esta reserva. Ajuste o consumo ou reabasteça o filamento.')
+          }
+          transaction.update(stockRef, {
+            quantity_grams: current.filament_finish_spool ? 0 : availableGrams - requestedGrams,
+            updated_at: new Date().toISOString(),
+            updated_by: profile.id,
+          })
+        }
+
+        transaction.update(reservationRef, { status })
+      })
+      setNotice(status === 'approved' ? 'Reserva aprovada e consumo de filamento registrado no estoque.' : 'Reserva recusada; o estoque de filamento não foi alterado.')
       await loadData()
     } catch (reviewError) {
       setError(reviewError instanceof Error ? reviewError.message : 'Não foi possível atualizar a reserva.')
@@ -398,32 +457,105 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
 
   const createReservation = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (!db) return
+    const firestore = db
+    if (!firestore) return
     const form = new FormData(event.currentTarget)
     const teacher = teachers.find((item) => item.id === String(form.get('teacher_id')))
     if (!teacher) return setError('Selecione um professor aprovado.')
-    const ref = doc(collection(db, 'printer_reservations'))
+    const stockChoice = String(form.get('filament_stock_id') ?? '')
+    const reportsOutOfStock = stockChoice === 'out_of_stock'
+    const stockId = reportsOutOfStock ? '' : stockChoice
+    const filament = filamentStock.find((item) => item.id === stockId)
+    const finishSpool = form.get('filament_finish_spool') === 'on'
+    const requestedGrams = finishSpool ? 0 : Number(form.get('filament_requested_grams') ?? 0)
+    if (stockId && !filament) return setError('Selecione um filamento disponível no estoque.')
+    if (filament && !finishSpool && (!Number.isSafeInteger(requestedGrams) || requestedGrams < 1)) {
+      return setError('Informe o consumo estimado em gramas ou marque que a bobina será totalmente consumida.')
+    }
+    if (filament && !finishSpool && requestedGrams > filament.quantity_grams) {
+      return setError('O consumo informado é maior que a quantidade disponível dessa bobina.')
+    }
+    if (!filament && finishSpool) return setError('Selecione uma bobina para informar que ela será totalmente consumida.')
+    const ref = doc(collection(firestore, 'printer_reservations'))
     try {
-      await setDoc(ref, {
-        id: ref.id,
-        user_id: profile.id,
-        student_name: profile.full_name,
-        student_email: profile.email,
-        teacher_id: teacher.id,
-        teacher_name: teacher.full_name,
-        teacher_email: teacher.email,
-        reservation_date: String(form.get('reservation_date')),
-        start_time: String(form.get('start_time')),
-        end_time: String(form.get('end_time')),
-        purpose: String(form.get('purpose')).trim(),
-        status: 'pending',
-        created_at: new Date().toISOString(),
+      await runTransaction(firestore, async (transaction) => {
+        const stockRef = filament ? doc(firestore, 'filament_stock', filament.id) : null
+        const stockSnapshot = stockRef ? await transaction.get(stockRef) : null
+        if (filament && (!stockSnapshot?.exists()
+          || stockSnapshot.data().quantity_grams < (finishSpool ? 1 : requestedGrams))) {
+          throw new Error('O estoque mudou ou não é suficiente. Atualize a tela e tente novamente.')
+        }
+        const stockData = stockSnapshot?.data()
+        transaction.set(ref, {
+          id: ref.id,
+          user_id: profile.id,
+          student_name: profile.full_name,
+          student_email: profile.email,
+          teacher_id: teacher.id,
+          teacher_name: teacher.full_name,
+          teacher_email: teacher.email,
+          reservation_date: String(form.get('reservation_date')),
+          start_time: String(form.get('start_time')),
+          end_time: String(form.get('end_time')),
+          purpose: String(form.get('purpose')).trim(),
+          filament_stock_id: filament?.id ?? null,
+          filament_type: stockData?.filament_type ?? null,
+          filament_color: stockData?.color ?? null,
+          filament_brand: stockData?.brand ?? null,
+          filament_requested_grams: requestedGrams,
+          filament_finish_spool: finishSpool,
+          filament_out_of_stock: reportsOutOfStock,
+          status: 'pending',
+          created_at: new Date().toISOString(),
+        })
       })
-      setNotice('Reserva registrada. O professor poderá analisá-la no app.')
+      setNotice('Reserva registrada. O estoque só será descontado quando o professor aprovar.')
       await loadData()
       closeModal()
     } catch (reservationError) {
       setError(reservationError instanceof Error ? reservationError.message : 'Não foi possível registrar a reserva.')
+    }
+  }
+
+  const addFilamentStock = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!db || !canManage) return
+    const formElement = event.currentTarget
+    const form = new FormData(formElement)
+    const quantity = Number(form.get('quantity_grams'))
+    if (!Number.isSafeInteger(quantity) || quantity < 0) return setError('Informe uma quantidade inteira de gramas igual ou maior que zero.')
+    const stockRef = doc(collection(db, 'filament_stock'))
+    try {
+      await setDoc(stockRef, {
+        filament_type: String(form.get('filament_type')).trim(),
+        color: String(form.get('color')).trim(),
+        brand: String(form.get('brand')).trim(),
+        quantity_grams: quantity,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+        updated_by: profile.id,
+      })
+      setNotice(quantity === 0 ? 'Filamento cadastrado como esgotado.' : 'Filamento adicionado ao estoque.')
+      await loadData()
+      formElement.reset()
+    } catch (stockError) {
+      setError(stockError instanceof Error ? stockError.message : 'Não foi possível cadastrar o filamento.')
+    }
+  }
+
+  const adjustFilamentStock = async (stock: FilamentStock, quantity: number) => {
+    if (!db || !canManage) return
+    if (!Number.isSafeInteger(quantity) || quantity < 0) return setError('Informe uma quantidade inteira de gramas igual ou maior que zero.')
+    try {
+      await updateDoc(doc(db, 'filament_stock', stock.id), {
+        quantity_grams: quantity,
+        updated_at: new Date().toISOString(),
+        updated_by: profile.id,
+      })
+      setNotice(quantity === 0 ? `${stock.filament_type} ${stock.color} marcado como esgotado.` : 'Estoque de filamento atualizado.')
+      await loadData()
+    } catch (stockError) {
+      setError(stockError instanceof Error ? stockError.message : 'Não foi possível atualizar o estoque de filamento.')
     }
   }
 
@@ -455,111 +587,374 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
     }
   }
 
-  const titles: Record<Tab, string> = {
-    overview: 'Visão geral',
-    equipment: 'Equipamentos',
-    history: 'Histórico de movimentações',
-    printer: 'Impressora 3D',
-    reports: 'Relatórios e gráficos',
-    access: 'Solicitações de acesso',
-    settings: 'Configurações',
-    users: 'Usuários',
-    projects: 'Projetos',
+  const titles: Record<Tab, { title: string; subtitle: string }> = {
+    overview: { title: 'Visão geral', subtitle: 'Resumo em tempo real dos equipamentos, empréstimos e atividades do LAR.' },
+    equipment: { title: 'Equipamentos', subtitle: 'Consulte o catálogo completo, localização em bancada e registre movimentações.' },
+    history: { title: 'Histórico de movimentações', subtitle: 'Rastreabilidade completa de retiradas, previsões e devoluções.' },
+    printer: { title: 'Impressora 3D', subtitle: 'Agendamento supervisionado e gestão de saldo das bobinas de filamento.' },
+    reports: { title: 'Relatórios e gráficos', subtitle: 'Indicadores consolidados e exportação de dados em CSV ou PDF.' },
+    access: { title: 'Solicitações de acesso', subtitle: 'Aprove ou recuse novos cadastros institucionais pendentes.' },
+    settings: { title: 'Configurações', subtitle: 'Personalize aparência, densidade visual e credenciais da sua conta.' },
+    users: { title: 'Comunidade LAR', subtitle: 'Diretório de alunos, professores e administradores aprovados.' },
+    projects: { title: 'Projetos', subtitle: 'Frentes de pesquisa, líderes, membros filiados e documentação técnica.' },
   }
+
+  const roleLabel = role === 'administrador' ? 'Administrador' : role === 'professor' ? 'Professor' : 'Aluno'
+  const activeLogo = preferences.theme === 'dark' ? logoLightText : logoDarkText
 
   return (
     <div className="app-shell" data-theme={preferences.theme} data-accent={preferences.accent} data-density={preferences.density}>
-      <aside className="sidebar">
-        <div className="brand"><img src={logo} alt="Inventário LAR" /></div>
+      <header className="mobile-topbar">
+        <div className="mobile-topbar-brand">
+          <button type="button" className="mobile-menu-btn" aria-label="Abrir menu" onClick={() => setMobileNavOpen(true)}>
+            <Menu size={20} />
+          </button>
+          <img src={activeLogo} alt="Inventário LAR" />
+        </div>
+        <div className="mobile-topbar-actions">
+          <button
+            type="button"
+            className="icon-toggle-btn"
+            aria-label="Alternar tema"
+            onClick={() => updatePreferences({ ...preferences, theme: preferences.theme === 'dark' ? 'light' : 'dark' })}
+          >
+            {preferences.theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+          </button>
+          <button type="button" className="signout-button" onClick={onSignOut}><LogOut size={14} /> Sair</button>
+        </div>
+      </header>
+
+      <div className={`sidebar-backdrop ${mobileNavOpen ? 'open' : ''}`} onClick={() => setMobileNavOpen(false)} />
+
+      <aside className={`sidebar ${mobileNavOpen ? 'open' : ''}`}>
+        <div className="brand">
+          <img src={activeLogo} alt="Inventário LAR" />
+          <button type="button" className="sidebar-close-mobile" aria-label="Fechar menu" onClick={() => setMobileNavOpen(false)}>
+            <X size={18} />
+          </button>
+        </div>
+
         <nav>
-          <Nav active={tab === 'overview'} click={() => setTab('overview')} icon={<ClipboardList size={18} />}>Visão geral</Nav>
-          <Nav active={tab === 'equipment'} click={() => setTab('equipment')} icon={<Package size={18} />}>Equipamentos</Nav>
-          <Nav active={tab === 'history'} click={() => setTab('history')} icon={<ArrowDownToLine size={18} />}>Histórico</Nav>
-          <Nav active={tab === 'printer'} click={() => setTab('printer')} icon={<Printer size={18} />}>Impressora 3D</Nav>
-          <Nav active={tab === 'reports'} click={() => setTab('reports')} icon={<BarChart3 size={18} />}>Relatórios</Nav>
-          <Nav active={tab === 'projects'} click={() => setTab('projects')} icon={<FolderKanban size={18} />}>Projetos</Nav>
-          <Nav active={tab === 'users'} click={() => setTab('users')} icon={<Users size={18} />}>Usuários</Nav>
-          {canManage && <Nav active={tab === 'access'} click={() => setTab('access')} icon={<UserRoundCheck size={18} />}>Aprovar acessos</Nav>}
-          <Nav active={tab === 'settings'} click={() => setTab('settings')} icon={<Settings size={18} />}>Configurações</Nav>
+          <span className="nav-section-label">Operação</span>
+          <Nav active={tab === 'overview'} click={() => selectTab('overview')} icon={<ClipboardList size={18} />}>Visão geral</Nav>
+          <Nav active={tab === 'equipment'} click={() => selectTab('equipment')} icon={<Package size={18} />}>Equipamentos</Nav>
+          <Nav active={tab === 'history'} click={() => selectTab('history')} icon={<ArrowDownToLine size={18} />} badge={overdue} badgeTone="danger">Histórico</Nav>
+          <Nav active={tab === 'printer'} click={() => selectTab('printer')} icon={<Printer size={18} />} badge={canManage ? pendingReservationsCount : 0} badgeTone="warning">Impressora 3D</Nav>
+
+          <span className="nav-section-label">Pesquisa & Gestão</span>
+          <Nav active={tab === 'projects'} click={() => selectTab('projects')} icon={<FolderKanban size={18} />}>Projetos</Nav>
+          <Nav active={tab === 'users'} click={() => selectTab('users')} icon={<Users size={18} />}>Usuários</Nav>
+          <Nav active={tab === 'reports'} click={() => selectTab('reports')} icon={<BarChart3 size={18} />}>Relatórios</Nav>
+          {canManage && (
+            <Nav active={tab === 'access'} click={() => selectTab('access')} icon={<UserRoundCheck size={18} />} badge={accessRequests.length}>
+              Aprovar acessos
+            </Nav>
+          )}
+
+          <span className="nav-section-label">Preferências</span>
+          <Nav active={tab === 'settings'} click={() => selectTab('settings')} icon={<Settings size={18} />}>Configurações</Nav>
         </nav>
+
         <div className="sidebar-bottom">
-          <div className="status-dot"><span /> Firebase</div>
-          <div className="user-card"><div className="avatar">LA</div><div><strong>{profile.full_name}</strong><small>{role === 'administrador' ? 'Administrador' : role === 'professor' ? 'Professor' : 'Aluno'}</small></div><Settings2 size={16} /></div>
+          <div className="status-dot"><span /> Conectado ao Firebase</div>
+          <button type="button" className="user-card" onClick={() => selectTab('settings')}>
+            <div className="avatar">{getInitials(profile.full_name)}</div>
+            <div className="user-card-info">
+              <strong>{profile.full_name}</strong>
+              <small>{roleLabel}</small>
+            </div>
+            <Settings2 size={16} />
+          </button>
         </div>
       </aside>
+
       <main className="main-content">
         <div className="session-bar">
-          <span>{profile.email} · {role === 'administrador' ? 'Administrador' : role === 'professor' ? 'Professor' : 'Aluno'}</span>
-          <button onClick={onSignOut}>Sair</button>
+          <span className="session-pill">
+            <span className="session-role-dot" />
+            {profile.email} · <strong>{roleLabel}</strong>
+          </span>
+          <button
+            type="button"
+            className="icon-toggle-btn"
+            title={preferences.theme === 'dark' ? 'Mudar para tema claro' : 'Mudar para tema escuro'}
+            aria-label="Alternar tema claro ou escuro"
+            onClick={() => updatePreferences({ ...preferences, theme: preferences.theme === 'dark' ? 'light' : 'dark' })}
+          >
+            {preferences.theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+          </button>
+          <button type="button" className="signout-button" onClick={onSignOut}><LogOut size={14} /> Sair</button>
         </div>
+
         <header className="topbar">
-          <div><p className="eyebrow">CONTROLE DE ATIVOS</p><h1>{titles[tab]}</h1></div>
-          {tab === 'access' || tab === 'settings' || tab === 'users' || tab === 'projects' ? null : tab === 'reports'
-            ? <div className="report-actions"><button className="secondary-button" onClick={() => exportCsv(equipment, loans, reservations)}><Download size={16} /> CSV</button><button className="primary-button" onClick={() => exportPdf(equipment, loans, reservations)}><FileText size={16} /> Gerar PDF</button></div>
-            : tab === 'printer'
-              ? <button className="primary-button" onClick={() => setModal('reservation')}><CalendarDays size={18} /> Reservar horário</button>
-              : tab === 'overview' || (tab === 'equipment' && canManage)
-                ? <button className="primary-button" onClick={() => setModal('equipment')}><Plus size={18} /> Novo equipamento</button>
-                : null}
+          <div>
+            <p className="eyebrow">LABORATÓRIO DE APRENDIZAGEM ROBÓTICA</p>
+            <h1>{titles[tab].title}</h1>
+            <p className="topbar-subtitle">{titles[tab].subtitle}</p>
+          </div>
+          {tab === 'access' || tab === 'settings' || tab === 'users' || tab === 'projects' || tab === 'history' ? null : tab === 'reports' ? (
+            <div className="report-actions">
+              <button className="secondary-button" onClick={() => exportCsv(equipment, loans, reservations)}><Download size={16} /> Exportar CSV</button>
+              <button className="primary-button" onClick={() => exportPdf(equipment, loans, reservations)}><FileText size={16} /> Gerar PDF</button>
+            </div>
+          ) : tab === 'printer' ? (
+            <button className="primary-button" onClick={() => { setReservationFilamentId(''); setFinishFilamentSpool(false); setModal('reservation') }}>
+              <CalendarDays size={18} /> Reservar horário
+            </button>
+          ) : (tab === 'overview' || tab === 'equipment') && canManage ? (
+            <button className="primary-button" onClick={() => setModal('equipment')}>
+              <Plus size={18} /> Novo equipamento
+            </button>
+          ) : null}
         </header>
-        {error && <div className="error-note"><AlertCircle size={18} />{error}<button onClick={() => setError('')}><X size={16} /></button></div>}
-        {notice && <div className="success-note"><Check size={18} />{notice}<button onClick={() => setNotice('')}><X size={16} /></button></div>}
-        {tab === 'overview' && <>
-          <section className="stats">
-            <Stat icon={<Package size={19} />} label="Tipos cadastrados" value={equipment.length} />
-            <Stat icon={<Check size={19} />} label="Unidades disponíveis" value={available} />
-            <Stat icon={<ArrowDownToLine size={19} />} label="Unidades em uso" value={borrowed} />
-            <Stat icon={<AlertCircle size={19} />} label="Devoluções atrasadas" value={overdue} />
-          </section>
-          <SectionHeading text="Equipamentos recentes" onClick={() => setTab('equipment')} />
-          <EquipmentTable items={filtered.slice(0, 5)} canMove onReturn={returnEquipment} onLoan={openLoan} hasActiveLoan={activeLoan} />
-        </>}
-        {tab === 'equipment' && <>
-          <div className="toolbar"><div className="search"><Search size={17} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar por nome, código ou categoria..." /></div></div>
-          <EquipmentTable items={filtered} canMove onReturn={returnEquipment} onLoan={openLoan} hasActiveLoan={activeLoan} />
-        </>}
+
+        {error && <div className="error-note"><AlertCircle size={18} /><span>{error}</span><button onClick={() => setError('')} aria-label="Fechar alerta"><X size={16} /></button></div>}
+        {notice && <div className="success-note"><Check size={18} /><span>{notice}</span><button onClick={() => setNotice('')} aria-label="Fechar aviso"><X size={16} /></button></div>}
+
+        {tab === 'overview' && (
+          <>
+            <section className="stats">
+              <Stat icon={<Package size={19} />} tone="blue" label="Tipos cadastrados" value={equipment.length} caption="Itens no catálogo" />
+              <Stat icon={<Check size={19} />} tone="green" label="Unidades disponíveis" value={available} caption="Prontas para retirada" />
+              <Stat icon={<ArrowDownToLine size={19} />} tone="amber" label="Unidades em uso" value={borrowed} caption="Em bancada ou empréstimo" />
+              <Stat icon={<AlertCircle size={19} />} tone={overdue > 0 ? 'red' : 'green'} label="Devoluções atrasadas" value={overdue} caption={overdue > 0 ? 'Requer atenção' : 'Tudo em dia'} />
+            </section>
+            <SectionHeading text="Equipamentos recentes" onClick={() => setTab('equipment')} />
+            <EquipmentTable items={equipment.slice(0, 5)} canMove onReturn={returnEquipment} onLoan={openLoan} hasActiveLoan={activeLoan} />
+          </>
+        )}
+
+        {tab === 'equipment' && (
+          <>
+            <div className="toolbar">
+              <label className="search">
+                <Search size={17} />
+                <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar por nome, código, categoria ou local..." />
+              </label>
+              {categories.length > 0 && (
+                <div className="filter-pills">
+                  <button type="button" className={`filter-pill ${categoryFilter === 'all' ? 'active' : ''}`} onClick={() => setCategoryFilter('all')}>
+                    Todas ({equipment.length})
+                  </button>
+                  {categories.map((cat) => (
+                    <button key={cat} type="button" className={`filter-pill ${categoryFilter === cat ? 'active' : ''}`} onClick={() => setCategoryFilter(cat)}>
+                      {cat}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            <EquipmentTable items={filtered} canMove onReturn={returnEquipment} onLoan={openLoan} hasActiveLoan={activeLoan} />
+          </>
+        )}
+
         {tab === 'history' && <HistoryPage loans={loans} equipment={equipment} formatDate={formatDate} />}
-        {tab === 'printer' && <PrinterPage reservations={reservations} role={role} formatDate={formatDate} onDecide={decideReservation} />}
+
+        {tab === 'printer' && (
+          <PrinterPage
+            reservations={reservations}
+            filamentStock={filamentStock}
+            role={role}
+            formatDate={formatDate}
+            onDecide={decideReservation}
+            onAddStock={addFilamentStock}
+            onAdjustStock={adjustFilamentStock}
+          />
+        )}
+
         {tab === 'reports' && <ReportsPage equipment={equipment} loans={loans} reservations={reservations} formatDate={formatDate} />}
         {tab === 'access' && canManage && <AccessRequests requests={accessRequests} onReview={reviewAccessRequest} />}
         {tab === 'users' && <UsersPage />}
         {tab === 'projects' && <ProjectsPage profile={profile} canManage={canManage} />}
-        {tab === 'settings' && <div className="settings-grid">
-          <section className="settings-card">
-            <div className="settings-heading"><span className="settings-icon"><Settings2 size={19} /></span><div><h2>Personalização da interface</h2><p>As preferências ficam salvas neste navegador e nesta conta.</p></div></div>
-            <label className="settings-field">Tema
-              <span className="settings-control">{preferences.theme === 'dark' ? <Moon size={17} /> : <Sun size={17} />}
-                <select value={preferences.theme} onChange={(event) => updatePreferences({ ...preferences, theme: event.target.value as UiPreferences['theme'] })}>
-                  <option value="light">Claro</option><option value="dark">Escuro</option>
-                </select>
-              </span>
-            </label>
-            <label className="settings-field">Cor de destaque
-              <span className="settings-control"><span className={`accent-dot ${preferences.accent}`} />
-                <select value={preferences.accent} onChange={(event) => updatePreferences({ ...preferences, accent: event.target.value as UiPreferences['accent'] })}>
-                  <option value="blue">Azul</option><option value="green">Verde</option><option value="purple">Roxo</option>
-                </select>
-              </span>
-            </label>
-            <label className="settings-field">Espaçamento da interface
-              <span className="settings-control">
-                <select value={preferences.density} onChange={(event) => updatePreferences({ ...preferences, density: event.target.value as UiPreferences['density'] })}>
-                  <option value="comfortable">Confortável</option><option value="compact">Compacto</option>
-                </select>
-              </span>
-            </label>
-          </section>
-          <section className="settings-card">
-            <div className="settings-heading"><span className="settings-icon"><Settings2 size={19} /></span><div><h2>Minha conta</h2><p>Seus dados de acesso e segurança.</p></div></div>
-            <dl className="account-details"><div><dt>Nome</dt><dd>{profile.full_name}</dd></div><div><dt>E-mail</dt><dd>{profile.email}</dd></div><div><dt>Matrícula</dt><dd>{profile.matricula}</dd></div><div><dt>Perfil</dt><dd>{role === 'administrador' ? 'Administrador' : role === 'professor' ? 'Professor' : 'Aluno'}</dd></div></dl>
-            <button className="secondary-button settings-password-toggle" onClick={() => setPasswordChangeOpen(!passwordChangeOpen)}>{passwordChangeOpen ? 'Cancelar alteração' : 'Alterar senha'}</button>
-            {passwordChangeOpen && <PasswordChangeForm onClose={() => setPasswordChangeOpen(false)} />}
-          </section>
-        </div>}
+
+        {tab === 'settings' && (
+          <div className="settings-grid">
+            <section className="settings-card">
+              <div className="settings-heading">
+                <span className="settings-icon"><Settings2 size={19} /></span>
+                <div>
+                  <h2>Personalização da interface</h2>
+                  <p>As preferências visuais ficam salvas neste navegador para sua conta.</p>
+                </div>
+              </div>
+
+              <div className="settings-group">
+                <span className="settings-group-label">Tema de cores</span>
+                <div className="choice-pills">
+                  <button
+                    type="button"
+                    className={`choice-pill ${preferences.theme === 'light' ? 'active' : ''}`}
+                    onClick={() => updatePreferences({ ...preferences, theme: 'light' })}
+                  >
+                    <Sun size={16} /> Claro
+                  </button>
+                  <button
+                    type="button"
+                    className={`choice-pill ${preferences.theme === 'dark' ? 'active' : ''}`}
+                    onClick={() => updatePreferences({ ...preferences, theme: 'dark' })}
+                  >
+                    <Moon size={16} /> Escuro
+                  </button>
+                </div>
+              </div>
+
+              <div className="settings-group">
+                <span className="settings-group-label">Cor de destaque</span>
+                <div className="choice-pills">
+                  <button
+                    type="button"
+                    className={`choice-pill ${preferences.accent === 'blue' ? 'active' : ''}`}
+                    onClick={() => updatePreferences({ ...preferences, accent: 'blue' })}
+                  >
+                    <span className="accent-dot" /> Azul LAR
+                  </button>
+                  <button
+                    type="button"
+                    className={`choice-pill ${preferences.accent === 'green' ? 'active' : ''}`}
+                    onClick={() => updatePreferences({ ...preferences, accent: 'green' })}
+                  >
+                    <span className="accent-dot green" /> Verde
+                  </button>
+                  <button
+                    type="button"
+                    className={`choice-pill ${preferences.accent === 'purple' ? 'active' : ''}`}
+                    onClick={() => updatePreferences({ ...preferences, accent: 'purple' })}
+                  >
+                    <span className="accent-dot purple" /> Roxo
+                  </button>
+                </div>
+              </div>
+
+              <div className="settings-group">
+                <span className="settings-group-label">Densidade e espaçamento</span>
+                <div className="choice-pills">
+                  <button
+                    type="button"
+                    className={`choice-pill ${preferences.density === 'comfortable' ? 'active' : ''}`}
+                    onClick={() => updatePreferences({ ...preferences, density: 'comfortable' })}
+                  >
+                    Confortável
+                  </button>
+                  <button
+                    type="button"
+                    className={`choice-pill ${preferences.density === 'compact' ? 'active' : ''}`}
+                    onClick={() => updatePreferences({ ...preferences, density: 'compact' })}
+                  >
+                    Compacto
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            <section className="settings-card">
+              <div className="settings-heading">
+                <span className="settings-icon"><ShieldCheck size={19} /></span>
+                <div>
+                  <h2>Minha conta</h2>
+                  <p>Seus dados institucionais e segurança de acesso.</p>
+                </div>
+              </div>
+              <dl className="account-details">
+                <div><dt>Nome</dt><dd>{profile.full_name}</dd></div>
+                <div><dt>E-mail</dt><dd>{profile.email}</dd></div>
+                <div><dt>Matrícula</dt><dd><code className="code-tag">{profile.matricula}</code></dd></div>
+                <div><dt>Perfil</dt><dd><span className={`directory-role ${role}`}>{roleLabel}</span></dd></div>
+              </dl>
+              <button className="secondary-button settings-password-toggle" onClick={() => setPasswordChangeOpen(!passwordChangeOpen)}>
+                {passwordChangeOpen ? 'Cancelar alteração de senha' : 'Alterar senha de acesso'}
+              </button>
+              {passwordChangeOpen && <PasswordChangeForm onClose={() => setPasswordChangeOpen(false)} />}
+            </section>
+          </div>
+        )}
       </main>
-      {modal === 'equipment' && canManage && <Modal title="Cadastrar equipamento" onClose={closeModal}><form onSubmit={addEquipment}><label>Nome<input name="name" maxLength={150} required /></label><label>Código<input name="code" maxLength={100} required /></label><label>Categoria<input name="category" maxLength={100} required /></label><label>Quantidade<input name="quantity_total" type="number" min="1" defaultValue="1" required /></label><label>Localização<input name="location" maxLength={150} required /></label><button className="primary-button full">Cadastrar</button></form></Modal>}
-      {modal === 'loan' && selected && <Modal title="Registrar retirada" onClose={closeModal}><form onSubmit={createLoan}><label>Quantidade<input name="quantity" type="number" min="1" max={selected.quantity_available} defaultValue="1" required /></label><label>Devolução<input name="expected_return_at" type="date" min={new Date().toISOString().slice(0, 10)} required /></label><button className="primary-button full">Confirmar retirada</button></form></Modal>}
-      {modal === 'reservation' && <Modal title="Reservar a impressora 3D" onClose={closeModal}><form onSubmit={createReservation}><label>Professor aprovado<select name="teacher_id" required defaultValue=""><option value="" disabled>Selecione um professor</option>{teachers.map((teacher) => <option key={teacher.id} value={teacher.id}>{teacher.full_name} · {teacher.email}</option>)}</select></label><label>Data<input name="reservation_date" type="date" min={new Date().toISOString().slice(0, 10)} required /></label><label>Início<input name="start_time" type="time" required /></label><label>Fim<input name="end_time" type="time" required /></label><label>Finalidade<input name="purpose" maxLength={500} required /></label><button className="primary-button full"><Mail size={16} /> Registrar solicitação</button></form></Modal>}
+
+      {modal === 'equipment' && canManage && (
+        <Modal title="Cadastrar equipamento" onClose={closeModal}>
+          <form onSubmit={addEquipment}>
+            <label>Nome do equipamento<input name="name" placeholder="Ex.: Kit Arduino Uno R3" maxLength={150} required /></label>
+            <div className="modal-row-2">
+              <label>Código único<input name="code" placeholder="Ex.: ARD-001" maxLength={100} required /></label>
+              <label>Quantidade total<input name="quantity_total" type="number" min="1" defaultValue="1" required /></label>
+            </div>
+            <div className="modal-row-2">
+              <label>Categoria<input name="category" placeholder="Ex.: Sensores" maxLength={100} required /></label>
+              <label>Localização<input name="location" placeholder="Ex.: Armário A · Gaveta 2" maxLength={150} required /></label>
+            </div>
+            <button className="primary-button full">Cadastrar equipamento</button>
+          </form>
+        </Modal>
+      )}
+
+      {modal === 'loan' && selected && (
+        <Modal title="Registrar retirada" onClose={closeModal}>
+          <div className="modal-selected-equipment">
+            <span className="equipment-icon"><Package size={18} /></span>
+            <div>
+              <strong>{selected.name}</strong>
+              <small>{selected.code} · {selected.quantity_available} un. disponíveis em {selected.location}</small>
+            </div>
+          </div>
+          <form onSubmit={createLoan}>
+            <div className="modal-row-2">
+              <label>Quantidade<input name="quantity" type="number" min="1" max={selected.quantity_available} defaultValue="1" required /></label>
+              <label>Previsão de devolução<input name="expected_return_at" type="date" min={new Date().toISOString().slice(0, 10)} required /></label>
+            </div>
+            <button className="primary-button full">Confirmar retirada</button>
+          </form>
+        </Modal>
+      )}
+
+      {modal === 'reservation' && (
+        <Modal title="Reservar a impressora 3D" onClose={closeModal}>
+          <form onSubmit={createReservation}>
+            <label>
+              Professor orientador aprovado
+              <select name="teacher_id" required defaultValue="">
+                <option value="" disabled>Selecione um professor</option>
+                {teachers.map((teacher) => <option key={teacher.id} value={teacher.id}>{teacher.full_name} · {teacher.email}</option>)}
+              </select>
+            </label>
+            <label>Data da impressão<input name="reservation_date" type="date" min={new Date().toISOString().slice(0, 10)} required /></label>
+            <div className="modal-row-2">
+              <label>Horário de início<input name="start_time" type="time" required /></label>
+              <label>Horário de término<input name="end_time" type="time" required /></label>
+            </div>
+            <label>Finalidade / peça a imprimir<input name="purpose" placeholder="Descreva a peça e o projeto..." maxLength={500} required /></label>
+            <label>
+              Bobina de filamento
+              <select name="filament_stock_id" value={reservationFilamentId} onChange={(event) => { setReservationFilamentId(event.target.value); setFinishFilamentSpool(false) }}>
+                <option value="">Não usarei filamento do laboratório</option>
+                <option value="out_of_stock">Informar que o filamento acabou</option>
+                {filamentStock.filter((item) => item.quantity_grams > 0).map((item) => (
+                  <option key={item.id} value={item.id}>{item.filament_type} · {item.color} · {item.brand} ({item.quantity_grams} g)</option>
+                ))}
+              </select>
+            </label>
+            {selectedReservationFilament && (
+              <>
+                <label>
+                  Consumo estimado (g)
+                  <input name="filament_requested_grams" type="number" min="1" max={selectedReservationFilament.quantity_grams} step="1" required={!finishFilamentSpool} disabled={finishFilamentSpool} />
+                </label>
+                <label className="reservation-finish-spool">
+                  <input name="filament_finish_spool" type="checkbox" checked={finishFilamentSpool} onChange={(event) => setFinishFilamentSpool(event.target.checked)} />
+                  Esta impressão usará o restante e esgotará a bobina
+                </label>
+                <p className="modal-helper">O saldo só será descontado quando a reserva for aprovada pelo professor.</p>
+              </>
+            )}
+            {!selectedReservationFilament && (
+              <p className="modal-helper">
+                {reservationFilamentId === 'out_of_stock'
+                  ? 'O pedido ficará sinalizado como filamento esgotado. Nenhum saldo será descontado.'
+                  : 'Se você levará material próprio ou não usará filamento, nenhum saldo será descontado.'}
+              </p>
+            )}
+            <button className="primary-button full"><Mail size={16} /> Registrar solicitação</button>
+          </form>
+        </Modal>
+      )}
     </div>
   )
 }

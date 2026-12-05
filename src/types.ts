@@ -1,11 +1,132 @@
-export type Equipment = { id: string; name: string; code: string; category: string; location: string; status: 'available' | 'borrowed'; quantity_total: number; quantity_available: number; created_at: string }
-export type Loan = { id: string; equipment_id: string; borrower_id: string | null; person_name: string; taken_at: string; expected_return_at: string; returned_at: string | null; quantity: number }
-export type Reservation = { id: string; user_id: string; student_name: string; student_email: string; teacher_id: string; teacher_name: string; teacher_email: string; reservation_date: string; start_time: string; end_time: string; purpose: string; status: 'pending' | 'approved' | 'rejected'; created_at: string }
-export type AccessProfile = { id: string; matricula: string; full_name: string; email: string; account_role: Role; status: 'pending' | 'approved' | 'rejected'; created_at: string }
+export type LabId = string // ex.: 'lar' | 'lumen' | 'lita' ou novos labs criados
+
+export type LabPalette = 'ocean' | 'violet' | 'emerald' | 'amber' | 'rose' | 'cyan'
+
+export type Laboratory = {
+  id: LabId
+  code: string
+  name: string
+  short_description: string
+  palette: LabPalette
+  created_at?: string
+  created_by?: string
+}
+
+export type ActiveWorkspace = LabId | 'interlabs'
+
+export type Equipment = {
+  id: string
+  lab_id?: LabId
+  name: string
+  code: string
+  category: string
+  location: string
+  status: 'available' | 'borrowed'
+  quantity_total: number
+  quantity_available: number
+  created_at: string
+}
+
+export type Loan = {
+  id: string
+  lab_id?: LabId
+  equipment_id: string
+  borrower_id: string | null
+  person_name: string
+  taken_at: string
+  expected_return_at: string
+  returned_at: string | null
+  quantity: number
+}
+
+export type FilamentStock = {
+  id: string
+  lab_id?: LabId
+  filament_type: string
+  color: string
+  brand: string
+  quantity_grams: number
+  created_at: string
+  updated_at: string
+  updated_by: string
+}
+
+export type Reservation = {
+  id: string
+  lab_id?: LabId
+  user_id: string
+  student_name: string
+  student_email: string
+  teacher_id: string
+  teacher_name: string
+  teacher_email: string
+  reservation_date: string
+  start_time: string
+  end_time: string
+  purpose: string
+  filament_stock_id: string | null
+  filament_type: string | null
+  filament_color: string | null
+  filament_brand: string | null
+  filament_requested_grams: number
+  filament_finish_spool: boolean
+  filament_out_of_stock: boolean
+  status: 'pending' | 'approved' | 'rejected'
+  created_at: string
+}
+
+export type AccessProfile = {
+  id: string
+  matricula: string
+  full_name: string
+  email: string
+  account_role: Role
+  status: 'pending' | 'approved' | 'rejected'
+  labs?: LabId[]
+  created_at: string
+}
+
 export type Tab = 'overview' | 'equipment' | 'history' | 'printer' | 'reports' | 'access' | 'settings' | 'users' | 'projects'
 export type Role = 'professor' | 'aluno' | 'administrador'
 export type UiPreferences = { theme: 'light' | 'dark'; accent: 'blue' | 'green' | 'purple'; density: 'comfortable' | 'compact' }
-export type Project = { id: string; name: string; description: string; created_by: string; leader_id?: string; created_at: string; updated_at: string }
-export type ProjectDocument = { id: string; title: string; url: string; description: string; added_by: string; created_at: string }
-export type ProjectMember = { uid: string; full_name: string; matricula: string; status: 'pending' | 'approved' | 'rejected'; requested_at: string; reviewed_by?: string; reviewed_at?: string }
-export type PublicProfile = { id: string; full_name: string; matricula: string; email?: string; account_role: Role; status: 'approved' }
+
+export type Project = {
+  id: string
+  labs?: LabId[]
+  name: string
+  description: string
+  created_by: string
+  leader_id?: string
+  created_at: string
+  updated_at: string
+}
+
+export type ProjectDocument = {
+  id: string
+  title: string
+  url: string
+  description: string
+  added_by: string
+  created_at: string
+}
+
+export type ProjectMember = {
+  uid: string
+  full_name: string
+  matricula: string
+  labs?: LabId[]
+  status: 'pending' | 'approved' | 'rejected'
+  requested_at: string
+  reviewed_by?: string
+  reviewed_at?: string
+}
+
+export type PublicProfile = {
+  id: string
+  full_name: string
+  matricula: string
+  email?: string
+  account_role: Role
+  labs?: LabId[]
+  status: 'approved'
+}

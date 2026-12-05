@@ -2,6 +2,8 @@
 
 Aplicação de inventário para o laboratório, com cadastro e aprovação de usuários, diretório da comunidade, projetos com filiação aprovada e documentos externos, empréstimos de equipamentos, reservas da impressora 3D e configurações pessoais.
 
+Consulte a [documentação completa do sistema e das permissões](./DOCUMENTACAO_DO_SISTEMA.md) e o guia de [configuração do Firebase](./FIREBASE_SETUP.md).
+
 ## Tecnologias
 
 - React + TypeScript + Vite

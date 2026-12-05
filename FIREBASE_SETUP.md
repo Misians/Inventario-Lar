@@ -74,8 +74,9 @@ Use a matrícula normalizada (minúsculas) como ID do documento em `matriculas`.
 - Na aba **Projetos**, alunos podem solicitar filiação diretamente no cartão ou na página do projeto; professores/administradores aprovam a solicitação.
 - Professores e administradores podem adicionar alunos aprovados diretamente à lista de membros, remover membros do projeto e excluir projetos. Um aluno removido pode solicitar filiação novamente. A exclusão do projeto remove também os vínculos e documentos salvos no Firestore; links externos não são apagados.
 - Professores criam projetos sendo definidos como líderes; administradores podem selecionar um professor aprovado como líder. Para atribuir líderes aos projetos antigos, edite o projeto e escolha um professor.
+- Na aba **Impressora 3D**, usuários aprovados consultam o estoque de filamentos por tipo, cor, marca e saldo em gramas. Professores e administradores cadastram bobinas, ajustam saldo e marcam material esgotado (saldo zero). A reserva pode registrar o consumo estimado ou que uma bobina será totalmente consumida; o saldo só é descontado quando a solicitação for aprovada. Recusas não alteram o estoque.
 - Perfis aprovados existentes recebem seu registro de diretório quando o usuário entrar novamente no app. Links externos devem ter as permissões de compartilhamento configuradas no serviço onde o arquivo está hospedado; as regras do Firestore controlam quem vê o link no app, não as permissões do arquivo externo.
-- Após atualizar o app para exibir e-mails no PDF, publique as regras atualizadas com `firebase deploy --only firestore:rules`. Perfis de diretório existentes recebem/sincronizam o e-mail ao entrarem novamente.
+- Após atualizar funcionalidades que alterem o acesso ou os dados, publique as regras atualizadas com `firebase deploy --only firestore:rules`. Para o estoque, publique as regras antes de usar a nova tela e, em seguida, publique o frontend.
 
 ## Variáveis do GitHub Pages
 

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, orderBy, query, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore'
-import { ArrowLeft, ExternalLink, FileText, FolderKanban, Plus, Search, Users } from 'lucide-react'
+import { ArrowLeft, ExternalLink, FileText, FolderKanban, Plus, Search, Trash2, Users } from 'lucide-react'
 import { db } from '../lib/firebase'
 import type { AccessProfile, Project, ProjectDocument, ProjectMember, PublicProfile } from '../types'
 import { Empty } from '../components/ui'
+import { getInitials } from '../utils/format'
 
 export function ProjectsPage({ profile, canManage }: { profile: AccessProfile; canManage: boolean }) {
   const [projects, setProjects] = useState<Project[]>([])
@@ -99,7 +100,7 @@ export function ProjectsPage({ profile, canManage }: { profile: AccessProfile; c
         name, description, created_by: profile.id, leader_id: leader.id,
         created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
       })
-      setNotice('Projeto criado.')
+      setNotice('Projeto criado com sucesso.')
       setShowProjectForm(false)
       await loadProjects()
       const project = { id: reference.id, name, description, created_by: profile.id, leader_id: leader.id, created_at: new Date().toISOString(), updated_at: new Date().toISOString() }
@@ -265,61 +266,269 @@ export function ProjectsPage({ profile, canManage }: { profile: AccessProfile; c
     }
   }
 
-  return <section className="projects-page">
-    {error && <div className="error-note">{error}</div>}
-    {notice && <div className="success-note">{notice}</div>}
-    {selectedProject ? <>
-      <button className="text-button project-back" onClick={() => { setSelectedProject(null); setShowDocumentForm(false); setShowEditForm(false) }}><ArrowLeft size={16} /> Voltar aos projetos</button>
-      <div className="project-detail-header"><div><p className="eyebrow">PROJETO DO LABORATÓRIO</p><h2>{selectedProject.name}</h2><p>{selectedProject.description}</p><p className="project-leader">Líder: {professors.find((item) => item.id === selectedProject.leader_id)?.full_name ?? 'Não definido'}</p></div>
-        {canManage && <div className="project-header-actions"><button className="reject-button" onClick={() => { void deleteProject(selectedProject) }}>Excluir projeto</button><button className="secondary-button" onClick={() => setShowEditForm(!showEditForm)}>Editar projeto</button><button className="primary-button" onClick={() => setShowDocumentForm(!showDocumentForm)}><Plus size={16} /> Adicionar documento</button></div>}
-      </div>
-      {showEditForm && <form className="project-form project-inline-form" onSubmit={(event) => { void updateProject(event) }}>
-        <label>Nome do projeto<input name="name" defaultValue={selectedProject.name} maxLength={150} required /></label>
-        {profile.account_role === 'administrador' && <label>Líder (professor)<select name="leader_id" defaultValue={selectedProject.leader_id ?? ''} required><option value="" disabled>Selecione um professor</option>{professors.map((professor) => <option key={professor.id} value={professor.id}>{professor.full_name} · {professor.matricula}</option>)}</select></label>}
-        <label className="project-description-field">Descrição dos trabalhos<textarea name="description" defaultValue={selectedProject.description} maxLength={2000} rows={4} required /></label>
-        <button className="primary-button" type="submit">Salvar alterações</button>
-      </form>}
-      {showDocumentForm && <form className="project-form project-inline-form" onSubmit={(event) => { void addDocument(event) }}>
-        <label>Título do documento<input name="title" maxLength={150} required /></label><label>Link HTTPS<input name="url" type="url" placeholder="https://..." required /></label>
-        <label className="project-description-field">Descrição do trabalho / documento<textarea name="description" maxLength={1000} rows={3} required /></label>
-        <button className="primary-button" type="submit">Salvar documento</button>
-      </form>}
-      {profile.account_role === 'aluno' && membershipStatuses[selectedProject.id] !== 'approved' && <div className="membership-callout">
-        <p>{membershipStatuses[selectedProject.id] === 'pending' ? 'Sua solicitação de filiação está aguardando aprovação.' : membershipStatuses[selectedProject.id] === 'rejected' ? 'Sua solicitação anterior não foi aprovada. Você pode solicitar novamente.' : 'Filie-se a este projeto para consultar os documentos e a descrição dos trabalhos.'}</p>
-        {membershipStatuses[selectedProject.id] !== 'pending' && <button className="primary-button" onClick={() => { void requestMembership(selectedProject) }}>{membershipStatuses[selectedProject.id] === 'rejected' ? 'Solicitar novamente' : 'Solicitar filiação'}</button>}
-      </div>}
-      <div className="project-columns">
-        <section className="settings-card project-section"><div className="settings-heading"><span className="settings-icon"><FileText size={19} /></span><div><h2>Documentos e trabalhos</h2><p>Materiais disponíveis aos membros aprovados.</p></div></div>
-          {membershipStatuses[selectedProject.id] === 'approved' || canManage
-            ? documents.length ? documents.map((item) => <article className="project-document" key={item.id}><div><strong>{item.title}</strong><p>{item.description}</p></div><a href={item.url} target="_blank" rel="noopener noreferrer" aria-label={`Abrir ${item.title}`}><ExternalLink size={17} /></a></article>)
-              : <Empty text="Ainda não há documentos neste projeto." />
-            : <p className="muted project-private-note">Os documentos serão exibidos após a aprovação da sua filiação.</p>}
-        </section>
-        <section className="settings-card project-section"><div className="settings-heading"><span className="settings-icon"><Users size={19} /></span><div><h2>Membros do projeto</h2><p>{members.length} filiações aprovadas</p></div></div>
-          {canManage && <form className="project-add-student" onSubmit={(event) => { void addStudentToProject(event) }}><label>Adicionar aluno aprovado<select name="student_id" defaultValue="" required><option value="" disabled>Selecione um aluno</option>{students.filter((student) => !members.some((member) => member.uid === student.id)).map((student) => <option key={student.id} value={student.id}>{student.full_name} · {student.matricula}</option>)}</select></label><button className="secondary-button" type="submit" disabled={!students.some((student) => !members.some((member) => member.uid === student.id))}>Adicionar aluno</button></form>}
-          {pendingMembers.length > 0 && <div className="project-requests"><h3>Solicitações pendentes</h3>{pendingMembers.map((member) => <div className="project-member" key={member.uid}><div><strong>{member.full_name}</strong><small>Matrícula {member.matricula}</small></div><button className="approve-button" onClick={() => { void reviewMembership(member, 'approved') }}>Aprovar</button><button className="reject-button" onClick={() => { void reviewMembership(member, 'rejected') }}>Recusar</button></div>)}</div>}
-          {members.length ? members.map((member) => <div className="project-member" key={member.uid}><div><strong>{member.full_name}</strong><small>Matrícula {member.matricula}</small></div><span className="directory-role aluno">Aluno</span>{canManage && <button className="reject-button" onClick={() => { void removeStudentFromProject(member) }}>Remover</button>}</div>) : <Empty text="Nenhum membro aprovado ainda." />}
-        </section>
-      </div>
-    </> : <>
-      <div className="directory-intro"><span className="directory-icon"><FolderKanban size={20} /></span><div><h2>Projetos do laboratório</h2><p>Explore projetos, solicite filiação e acompanhe os trabalhos.</p></div>{canManage && <button className="primary-button" onClick={() => setShowProjectForm(!showProjectForm)}><Plus size={16} /> Novo projeto</button>}</div>
-      {showProjectForm && <form className="project-form" onSubmit={(event) => { void createProject(event) }}><label>Nome do projeto<input name="name" maxLength={150} required /></label>{profile.account_role === 'administrador' ? <label>Líder (professor)<select name="leader_id" defaultValue="" required><option value="" disabled>Selecione um professor</option>{professors.map((professor) => <option key={professor.id} value={professor.id}>{professor.full_name} · {professor.matricula}</option>)}</select></label> : <p className="project-leader">Líder: {profile.full_name}</p>}<label>Descrição dos trabalhos<textarea name="description" maxLength={2000} rows={4} required /></label><button className="primary-button" type="submit">Criar projeto</button></form>}
-      <label className="search projects-search"><Search size={17} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar projetos..." /></label>
-      <div className="project-cards">{visibleProjects.length ? visibleProjects.map((project) => {
-        const status = membershipStatuses[project.id]
-        return <article className="project-card" key={project.id}>
-          <div className="project-card-top"><span className="settings-icon"><FolderKanban size={19} /></span><span className={`project-status ${status ?? 'none'}`}>{status === 'approved' ? 'Filiado' : status === 'pending' ? 'Aguardando aprovação' : status === 'rejected' ? 'Solicitação recusada' : 'Aberto'}</span></div>
-          <h3>{project.name}</h3><p>{project.description}</p><span className="project-card-leader">Líder: {professors.find((item) => item.id === project.leader_id)?.full_name ?? 'Não definido'}</span>
-          <div className="project-card-actions">
-            {profile.account_role === 'aluno'
-              ? status === 'approved'
-                ? <span className="project-status approved">Ingressado</span>
-                : <button className="action-button" disabled={status === 'pending'} onClick={() => { void requestMembership(project) }}>{status === 'pending' ? 'Aguardando aprovação' : status === 'rejected' ? 'Solicitar novamente' : 'Ingressar no projeto'}</button>
-              : <button className="text-button" onClick={() => { void loadProjectDetails(project) }}>Ver projeto →</button>}
-            {canManage && <><button className="text-button" onClick={() => { void loadProjectDetails(project) }}>Gerenciar →</button><button className="reject-button project-delete-button" onClick={() => { void deleteProject(project) }}>Excluir</button></>}
+  return (
+    <section className="projects-page">
+      {error && <div className="error-note">{error}</div>}
+      {notice && <div className="success-note">{notice}</div>}
+      {selectedProject ? (
+        <>
+          <button className="text-button project-back" onClick={() => { setSelectedProject(null); setShowDocumentForm(false); setShowEditForm(false) }}>
+            <ArrowLeft size={16} /> Voltar para lista de projetos
+          </button>
+          <div className="project-detail-header">
+            <div>
+              <p className="eyebrow">PROJETO DO LABORATÓRIO</p>
+              <h2>{selectedProject.name}</h2>
+              <p>{selectedProject.description}</p>
+              <p className="project-leader">
+                Orientador líder: {professors.find((item) => item.id === selectedProject.leader_id)?.full_name ?? 'Não definido'}
+              </p>
+            </div>
+            {canManage && (
+              <div className="project-header-actions">
+                <button className="reject-button" onClick={() => { void deleteProject(selectedProject) }}>
+                  <Trash2 size={14} /> Excluir
+                </button>
+                <button className="secondary-button" onClick={() => setShowEditForm(!showEditForm)}>
+                  {showEditForm ? 'Fechar edição' : 'Editar projeto'}
+                </button>
+                <button className="primary-button" onClick={() => setShowDocumentForm(!showDocumentForm)}>
+                  <Plus size={16} /> {showDocumentForm ? 'Cancelar' : 'Adicionar documento'}
+                </button>
+              </div>
+            )}
           </div>
-        </article>
-      }) : <Empty text="Nenhum projeto cadastrado." />}</div>
-    </>}
-  </section>
+
+          {showEditForm && (
+            <form className="project-form project-inline-form" onSubmit={(event) => { void updateProject(event) }}>
+              <label>Nome do projeto<input name="name" defaultValue={selectedProject.name} maxLength={150} required /></label>
+              {profile.account_role === 'administrador' && (
+                <label>
+                  Líder (professor)
+                  <select name="leader_id" defaultValue={selectedProject.leader_id ?? ''} required>
+                    <option value="" disabled>Selecione um professor</option>
+                    {professors.map((professor) => <option key={professor.id} value={professor.id}>{professor.full_name} · {professor.matricula}</option>)}
+                  </select>
+                </label>
+              )}
+              <label className="project-description-field">
+                Descrição dos trabalhos
+                <textarea name="description" defaultValue={selectedProject.description} maxLength={2000} rows={4} required />
+              </label>
+              <button className="primary-button" type="submit">Salvar alterações</button>
+            </form>
+          )}
+
+          {showDocumentForm && (
+            <form className="project-form project-inline-form" onSubmit={(event) => { void addDocument(event) }}>
+              <label>Título do documento<input name="title" placeholder="Ex.: Esquemático v2.0" maxLength={150} required /></label>
+              <label>Link HTTPS<input name="url" type="url" placeholder="https://drive.google.com/..." required /></label>
+              <label className="project-description-field">
+                Descrição do trabalho / documento
+                <textarea name="description" placeholder="Descreva o conteúdo e objetivo deste material..." maxLength={1000} rows={3} required />
+              </label>
+              <button className="primary-button" type="submit">Salvar documento</button>
+            </form>
+          )}
+
+          {profile.account_role === 'aluno' && membershipStatuses[selectedProject.id] !== 'approved' && (
+            <div className="membership-callout">
+              <p>
+                {membershipStatuses[selectedProject.id] === 'pending'
+                  ? 'Sua solicitação de filiação está aguardando aprovação do professor orientador.'
+                  : membershipStatuses[selectedProject.id] === 'rejected'
+                    ? 'Sua solicitação anterior não foi aprovada. Você pode enviar uma nova solicitação.'
+                    : 'Filie-se a este projeto para acessar links técnicos, CADs e documentos da equipe.'}
+              </p>
+              {membershipStatuses[selectedProject.id] !== 'pending' && (
+                <button className="primary-button" onClick={() => { void requestMembership(selectedProject) }}>
+                  {membershipStatuses[selectedProject.id] === 'rejected' ? 'Solicitar novamente' : 'Solicitar filiação'}
+                </button>
+              )}
+            </div>
+          )}
+
+          <div className="project-columns">
+            <section className="settings-card project-section">
+              <div className="settings-heading">
+                <span className="settings-icon"><FileText size={19} /></span>
+                <div>
+                  <h2>Documentos e trabalhos</h2>
+                  <p>Materiais técnicos disponíveis aos membros aprovados.</p>
+                </div>
+              </div>
+              {membershipStatuses[selectedProject.id] === 'approved' || canManage ? (
+                documents.length ? (
+                  documents.map((item) => (
+                    <article className="project-document" key={item.id}>
+                      <div>
+                        <strong>{item.title}</strong>
+                        <p>{item.description}</p>
+                      </div>
+                      <a href={item.url} target="_blank" rel="noopener noreferrer" aria-label={`Abrir ${item.title}`}>
+                        <ExternalLink size={17} />
+                      </a>
+                    </article>
+                  ))
+                ) : (
+                  <Empty text="Ainda não há documentos vinculados a este projeto." />
+                )
+              ) : (
+                <p className="muted" style={{ paddingTop: 8 }}>Os documentos serão liberados após a aprovação da sua filiação.</p>
+              )}
+            </section>
+
+            <section className="settings-card project-section">
+              <div className="settings-heading">
+                <span className="settings-icon"><Users size={19} /></span>
+                <div>
+                  <h2>Membros do projeto</h2>
+                  <p>{members.length} {members.length === 1 ? 'filiação aprovada' : 'filiações aprovadas'}</p>
+                </div>
+              </div>
+
+              {canManage && (
+                <form className="project-add-student" onSubmit={(event) => { void addStudentToProject(event) }}>
+                  <label>
+                    Adicionar aluno aprovado
+                    <select name="student_id" defaultValue="" required>
+                      <option value="" disabled>Selecione um aluno</option>
+                      {students.filter((student) => !members.some((member) => member.uid === student.id)).map((student) => (
+                        <option key={student.id} value={student.id}>{student.full_name} · {student.matricula}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <button className="secondary-button" type="submit" disabled={!students.some((student) => !members.some((member) => member.uid === student.id))}>
+                    Adicionar
+                  </button>
+                </form>
+              )}
+
+              {pendingMembers.length > 0 && (
+                <div className="project-requests">
+                  <h3>Solicitações pendentes ({pendingMembers.length})</h3>
+                  {pendingMembers.map((member) => (
+                    <div className="project-member" key={member.uid}>
+                      <span className="avatar" style={{ width: 30, height: 30, fontSize: 11 }}>{getInitials(member.full_name)}</span>
+                      <div>
+                        <strong>{member.full_name}</strong>
+                        <small>Matrícula {member.matricula}</small>
+                      </div>
+                      <button className="approve-button" onClick={() => { void reviewMembership(member, 'approved') }}>Aprovar</button>
+                      <button className="reject-button" onClick={() => { void reviewMembership(member, 'rejected') }}>Recusar</button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {members.length ? (
+                members.map((member) => (
+                  <div className="project-member" key={member.uid}>
+                    <span className="avatar" style={{ width: 32, height: 32, fontSize: 11 }}>{getInitials(member.full_name)}</span>
+                    <div>
+                      <strong>{member.full_name}</strong>
+                      <small>Matrícula {member.matricula}</small>
+                    </div>
+                    <span className="directory-role aluno">Aluno</span>
+                    {canManage && <button className="reject-button" onClick={() => { void removeStudentFromProject(member) }}>Remover</button>}
+                  </div>
+                ))
+              ) : (
+                <Empty text="Nenhum membro aprovado neste projeto ainda." />
+              )}
+            </section>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="directory-intro">
+            <span className="directory-icon"><FolderKanban size={20} /></span>
+            <div>
+              <h2>Projetos de pesquisa e desenvolvimento</h2>
+              <p>Explore frentes ativas do laboratório, solicite filiação e acompanhe entregáveis.</p>
+            </div>
+            {canManage && (
+              <button className="primary-button" onClick={() => setShowProjectForm(!showProjectForm)}>
+                <Plus size={16} /> {showProjectForm ? 'Fechar formulário' : 'Novo projeto'}
+              </button>
+            )}
+          </div>
+
+          {showProjectForm && (
+            <form className="project-form" onSubmit={(event) => { void createProject(event) }}>
+              <label>Nome do projeto<input name="name" placeholder="Ex.: Robótica Educacional Autônoma" maxLength={150} required /></label>
+              {profile.account_role === 'administrador' ? (
+                <label>
+                  Líder (professor)
+                  <select name="leader_id" defaultValue="" required>
+                    <option value="" disabled>Selecione um professor</option>
+                    {professors.map((professor) => <option key={professor.id} value={professor.id}>{professor.full_name} · {professor.matricula}</option>)}
+                  </select>
+                </label>
+              ) : (
+                <p className="project-leader" style={{ margin: 0, color: 'var(--accent)', fontSize: 12.5, fontWeight: 700 }}>
+                  Orientador líder: {profile.full_name}
+                </p>
+              )}
+              <label>
+                Descrição dos trabalhos
+                <textarea name="description" placeholder="Objetivos, tecnologias utilizadas e atividades previstas..." maxLength={2000} rows={4} required />
+              </label>
+              <button className="primary-button" type="submit">Criar projeto</button>
+            </form>
+          )}
+
+          <label className="search projects-search">
+            <Search size={17} />
+            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar projetos por título ou descrição..." />
+          </label>
+
+          <div className="project-cards">
+            {visibleProjects.length ? (
+              visibleProjects.map((project) => {
+                const status = membershipStatuses[project.id]
+                const leaderName = professors.find((item) => item.id === project.leader_id)?.full_name ?? 'Não definido'
+                return (
+                  <article className="project-card" key={project.id}>
+                    <div className="project-card-top">
+                      <span className="settings-icon"><FolderKanban size={18} /></span>
+                      <span className={`project-status ${status ?? 'none'}`}>
+                        {status === 'approved' ? 'Filiado' : status === 'pending' ? 'Aguardando aprovação' : status === 'rejected' ? 'Recusado' : 'Aberto'}
+                      </span>
+                    </div>
+                    <h3>{project.name}</h3>
+                    <p>{project.description}</p>
+                    <span className="project-card-leader">Líder: {leaderName}</span>
+                    <div className="project-card-actions">
+                      {profile.account_role === 'aluno' ? (
+                        <>
+                          <button className="text-button" onClick={() => { void loadProjectDetails(project) }}>Detalhes →</button>
+                          {status === 'approved' ? (
+                            <span className="project-status approved">Membro</span>
+                          ) : (
+                            <button className="action-button" disabled={status === 'pending'} onClick={() => { void requestMembership(project) }}>
+                              {status === 'pending' ? 'Pendente' : status === 'rejected' ? 'Solicitar novamente' : 'Ingressar'}
+                            </button>
+                          )}
+                        </>
+                      ) : (
+                        <>
+                          <button className="text-button" onClick={() => { void loadProjectDetails(project) }}>Gerenciar projeto →</button>
+                          <button className="reject-button" onClick={() => { void deleteProject(project) }}>Excluir</button>
+                        </>
+                      )}
+                    </div>
+                  </article>
+                )
+              })
+            ) : (
+              <div className="settings-card" style={{ gridColumn: '1 / -1' }}>
+                <Empty text="Nenhum projeto encontrado." />
+              </div>
+            )}
+          </div>
+        </>
+      )}
+    </section>
+  )
 }
