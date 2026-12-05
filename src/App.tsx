@@ -18,6 +18,23 @@ import { ReportsPage } from './pages/ReportsPage'
 import { ProjectsPage } from './pages/ProjectsPage'
 import { UsersPage } from './pages/UsersPage'
 import { exportCsv, exportPdf } from './utils/reports'
+
+const DEFAULT_EQUIPMENT_CATEGORIES = [
+  'Microcontroladores e Placas',
+  'Sensores e Módulos',
+  'Atuadores e Motores',
+  'Robótica Móvel e Chassis',
+  'IoT e Conectividade',
+  'Eletrônica e Prototipagem',
+  'Instrumentação e Bancada',
+  'Tecnologias Assistivas',
+  'Comunicação Alternativa e Acessibilidade',
+  'Manufatura Aditiva e 3D',
+  'Visão Computacional e Câmeras',
+  'Energia e Baterias',
+  'Ferramentas e Mecânica',
+]
+
 import './App.css'
 import './blue.css'
 import './modern.css'
@@ -224,6 +241,8 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
   const [overviewCategory, setOverviewCategory] = useState<string>('all')
   const [modal, setModal] = useState<'equipment' | 'loan' | 'reservation' | null>(null)
   const [selected, setSelected] = useState<Equipment | null>(null)
+  const [equipmentCategoryChoice, setEquipmentCategoryChoice] = useState('')
+  const [customEquipmentCategory, setCustomEquipmentCategory] = useState('')
   const [reservationFilamentId, setReservationFilamentId] = useState('')
   const [finishFilamentSpool, setFinishFilamentSpool] = useState(false)
   const [error, setError] = useState(initialError)
@@ -364,6 +383,11 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
     [scopedEquipment],
   )
 
+  const availableEquipmentCategories = useMemo(
+    () => Array.from(new Set([...DEFAULT_EQUIPMENT_CATEGORIES, ...categories])).sort((a, b) => a.localeCompare(b, 'pt-BR')),
+    [categories],
+  )
+
   const filtered = useMemo(
     () => scopedEquipment.filter((item) => {
       const matchesCategory = categoryFilter === 'all' || item.category === categoryFilter
@@ -418,7 +442,14 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
     ? new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date(value))
     : '—'
 
-  const closeModal = () => { setModal(null); setSelected(null); setReservationFilamentId(''); setFinishFilamentSpool(false) }
+  const closeModal = () => {
+    setModal(null)
+    setSelected(null)
+    setEquipmentCategoryChoice('')
+    setCustomEquipmentCategory('')
+    setReservationFilamentId('')
+    setFinishFilamentSpool(false)
+  }
   const openLoan = (item: Equipment) => {
     if (!hasLabAccess(profile, item.lab_id)) {
       const lab = getLabInfo(item.lab_id)
@@ -456,6 +487,8 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
     if (!/^[a-z0-9._-]{1,100}$/i.test(code)) return setError('O código deve conter apenas letras, números, ponto, hífen ou sublinhado.')
     const quantity = Number(form.get('quantity_total'))
     const labId = String(form.get('lab_id') || activeLab) as LabId
+    const category = (equipmentCategoryChoice === '__other__' ? customEquipmentCategory : equipmentCategoryChoice).trim()
+    if (!category) return setError('Selecione ou informe uma categoria para o equipamento.')
     const ref = doc(db, 'equipment', code.toLowerCase())
     try {
       await runTransaction(db, async (transaction) => {
@@ -464,7 +497,7 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
           lab_id: labId,
           name: String(form.get('name')).trim(),
           code,
-          category: String(form.get('category')).trim(),
+          category,
           location: String(form.get('location')).trim(),
           status: 'available',
           quantity_total: quantity,
@@ -1409,9 +1442,35 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
               <label>Quantidade total<input name="quantity_total" type="number" min="1" defaultValue="1" required /></label>
             </div>
             <div className="modal-row-2">
-              <label>Categoria<input name="category" placeholder="Ex.: Sensores" maxLength={100} required /></label>
+              <label>
+                Categoria
+                <select
+                  name="category_select"
+                  value={equipmentCategoryChoice}
+                  onChange={(event) => setEquipmentCategoryChoice(event.target.value)}
+                  required
+                >
+                  <option value="" disabled>Selecione uma categoria</option>
+                  {availableEquipmentCategories.map((cat) => (
+                    <option key={cat} value={cat}>{cat}</option>
+                  ))}
+                  <option value="__other__">Outro (cadastrar nova categoria)...</option>
+                </select>
+              </label>
               <label>Localização<input name="location" placeholder="Ex.: Armário A · Gaveta 2" maxLength={150} required /></label>
             </div>
+            {equipmentCategoryChoice === '__other__' && (
+              <label>
+                Nova categoria
+                <input
+                  value={customEquipmentCategory}
+                  onChange={(event) => setCustomEquipmentCategory(event.target.value)}
+                  placeholder="Ex.: Braços Robóticos"
+                  maxLength={100}
+                  required
+                />
+              </label>
+            )}
             <button className="primary-button full">Cadastrar equipamento</button>
           </form>
         </Modal>
