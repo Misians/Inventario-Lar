@@ -62,6 +62,9 @@ export function HistoryPage({
                   </strong>
                   <div className="history-meta">
                     {item?.code && <span className="code-tag">{item.code}</span>}
+                    {loan.unit_codes && loan.unit_codes.length > 0 && (
+                      <span>Unidades: <code className="code-tag">{loan.unit_codes.join(', ')}</code></span>
+                    )}
                     <span>Responsável: <strong>{loan.person_name}</strong></span>
                     <span>Retirado em {formatDate(loan.taken_at)}</span>
                     <span>

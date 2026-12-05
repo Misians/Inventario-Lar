@@ -6,6 +6,7 @@ import { AlertCircle, ArrowDownToLine, BarChart3, Bell, CalendarDays, Check, Che
 import logoDarkText from './assets/logo-nome-transparent.png'
 import logoLightText from './assets/logo-nome-light.png'
 import { auth, db, isFirebaseConfigured } from './lib/firebase'
+import { generateEquipmentCode, generateUnitCodes, getEquipmentUnitCodes } from './lib/codes'
 import { LABORATORIES, getItemLabId, getLabInfo, getUserLabs, hasLabAccess } from './lib/labs'
 import type { AccessProfile, AppNotification, Equipment, FilamentStock, LabId, Loan, Reservation, Role, Tab, UiPreferences } from './types'
 import { EquipmentTable } from './components/EquipmentTable'
@@ -243,6 +244,8 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
   const [selected, setSelected] = useState<Equipment | null>(null)
   const [equipmentCategoryChoice, setEquipmentCategoryChoice] = useState('')
   const [customEquipmentCategory, setCustomEquipmentCategory] = useState('')
+  const [equipmentQuantity, setEquipmentQuantity] = useState(1)
+  const [selectedUnitCodes, setSelectedUnitCodes] = useState<string[]>([])
   const [reservationFilamentId, setReservationFilamentId] = useState('')
   const [finishFilamentSpool, setFinishFilamentSpool] = useState(false)
   const [error, setError] = useState(initialError)
@@ -388,6 +391,16 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
     [categories],
   )
 
+  const resolvedNewCategory = (equipmentCategoryChoice === '__other__' ? customEquipmentCategory : equipmentCategoryChoice).trim()
+  const previewEquipmentCode = useMemo(
+    () => (resolvedNewCategory ? generateEquipmentCode(resolvedNewCategory, equipment.map((item) => item.code)) : ''),
+    [resolvedNewCategory, equipment],
+  )
+  const previewUnitCodes = useMemo(
+    () => (previewEquipmentCode ? generateUnitCodes(previewEquipmentCode, equipmentQuantity) : []),
+    [previewEquipmentCode, equipmentQuantity],
+  )
+
   const filtered = useMemo(
     () => scopedEquipment.filter((item) => {
       const matchesCategory = categoryFilter === 'all' || item.category === categoryFilter
@@ -447,6 +460,8 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
     setSelected(null)
     setEquipmentCategoryChoice('')
     setCustomEquipmentCategory('')
+    setEquipmentQuantity(1)
+    setSelectedUnitCodes([])
     setReservationFilamentId('')
     setFinishFilamentSpool(false)
   }
@@ -456,7 +471,9 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
       setError(`Este equipamento pertence ao ${lab.code}. Apenas membros desse laboratório podem retirá-lo.`)
       return
     }
+    const { available: availableUnits } = getEquipmentUnitCodes(item)
     setSelected(item)
+    setSelectedUnitCodes(availableUnits.slice(0, 1))
     setModal('loan')
   }
   const canBorrowEquipment = (item: Equipment) => hasLabAccess(profile, item.lab_id)
@@ -483,12 +500,12 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
     event.preventDefault()
     if (!db || !canManage) return setError('Apenas professores e administradores podem cadastrar equipamentos.')
     const form = new FormData(event.currentTarget)
-    const code = String(form.get('code')).trim()
-    if (!/^[a-z0-9._-]{1,100}$/i.test(code)) return setError('O código deve conter apenas letras, números, ponto, hífen ou sublinhado.')
-    const quantity = Number(form.get('quantity_total'))
+    const quantity = Math.max(1, Number(form.get('quantity_total') ?? equipmentQuantity))
     const labId = String(form.get('lab_id') || activeLab) as LabId
     const category = (equipmentCategoryChoice === '__other__' ? customEquipmentCategory : equipmentCategoryChoice).trim()
     if (!category) return setError('Selecione ou informe uma categoria para o equipamento.')
+    const code = generateEquipmentCode(category, equipment.map((item) => item.code))
+    const unitCodes = generateUnitCodes(code, quantity)
     const ref = doc(db, 'equipment', code.toLowerCase())
     try {
       await runTransaction(db, async (transaction) => {
@@ -502,15 +519,25 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
           status: 'available',
           quantity_total: quantity,
           quantity_available: quantity,
+          unit_codes: unitCodes,
+          available_unit_codes: unitCodes,
           created_at: new Date().toISOString(),
         })
       })
-      setNotice('Equipamento cadastrado no inventário.')
+      setNotice(`Equipamento cadastrado (${code}) com ${unitCodes.length} ${unitCodes.length === 1 ? 'unidade codificada' : 'unidades codificadas'}.`)
       await loadData()
       closeModal()
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : 'Não foi possível cadastrar o equipamento.')
     }
+  }
+
+  const toggleUnitCodeSelection = (unitCode: string) => {
+    setSelectedUnitCodes((prev) => (
+      prev.includes(unitCode)
+        ? prev.filter((code) => code !== unitCode)
+        : [...prev, unitCode]
+    ))
   }
 
   const createLoan = async (event: FormEvent<HTMLFormElement>) => {
@@ -521,7 +548,14 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
       return setError(`Apenas integrantes do laboratório ${lab.code} podem retirar este equipamento.`)
     }
     const form = new FormData(event.currentTarget)
-    const quantity = Number(form.get('quantity'))
+    const { available: availableUnits } = getEquipmentUnitCodes(selected)
+    const chosenUnits = canManage
+      ? selectedUnitCodes
+      : (selectedUnitCodes.length > 0 ? selectedUnitCodes : availableUnits.slice(0, Number(form.get('quantity') ?? 1)))
+    if (chosenUnits.length === 0) {
+      return setError('Selecione pelo menos um código de unidade para registrar a retirada.')
+    }
+    const quantity = chosenUnits.length
     const expectedReturnAt = new Date(`${form.get('expected_return_at')}T23:59:00`).toISOString()
     const itemLabId = getItemLabId(selected.lab_id)
     const equipmentRef = doc(db, 'equipment', selected.id)
@@ -532,9 +566,17 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
         if (!currentEquipment.exists() || currentEquipment.data().quantity_available < quantity) {
           throw new Error('Quantidade maior que o estoque disponível.')
         }
-        const remaining = currentEquipment.data().quantity_available - quantity
+        const eqData = currentEquipment.data() as Equipment
+        const { available: liveAvailable } = getEquipmentUnitCodes({ ...eqData, id: currentEquipment.id })
+        const chosenSet = new Set(chosenUnits)
+        if (chosenUnits.some((code) => !liveAvailable.includes(code))) {
+          throw new Error('Um ou mais códigos selecionados já foram retirados. Atualize e tente novamente.')
+        }
+        const nextAvailableUnits = liveAvailable.filter((code) => !chosenSet.has(code))
+        const remaining = eqData.quantity_available - quantity
         transaction.update(equipmentRef, {
           quantity_available: remaining,
+          available_unit_codes: nextAvailableUnits,
           status: remaining === 0 ? 'borrowed' : 'available',
           last_loan_id: loanRef.id,
           last_loan_action: 'borrow',
@@ -549,6 +591,7 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
           expected_return_at: expectedReturnAt,
           returned_at: null,
           quantity,
+          unit_codes: chosenUnits,
         })
       })
       try {
@@ -556,7 +599,7 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
           type: 'loan_created',
           lab_id: itemLabId,
           title: `${profile.full_name} retirou ${selected.name}`,
-          message: `${quantity} un. (${selected.code}) · devolução prevista até ${formatDate(expectedReturnAt)}.`,
+          message: `${quantity} un. (${chosenUnits.join(', ')}) · devolução prevista até ${formatDate(expectedReturnAt)}.`,
           actor_uid: profile.id,
           actor_name: profile.full_name,
           actor_email: profile.email,
@@ -568,7 +611,7 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
       } catch {
         // Notification write is best-effort
       }
-      setNotice('Retirada registrada com sucesso.')
+      setNotice(`Retirada registrada (${chosenUnits.join(', ')}).`)
       await loadData()
       closeModal()
     } catch (loanError) {
@@ -588,9 +631,16 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
         if (!currentLoan.exists() || !currentEquipment.exists() || currentLoan.data().returned_at) {
           throw new Error('A retirada já foi devolvida ou não existe.')
         }
-        const restored = Math.min(currentEquipment.data().quantity_total, currentEquipment.data().quantity_available + currentLoan.data().quantity)
+        const eqData = currentEquipment.data() as Equipment
+        const loanData = currentLoan.data() as Loan
+        const { all: allUnits, available: liveAvailable } = getEquipmentUnitCodes({ ...eqData, id: currentEquipment.id })
+        const restoredUnits = loanData.unit_codes && loanData.unit_codes.length > 0
+          ? allUnits.filter((code) => liveAvailable.includes(code) || loanData.unit_codes!.includes(code))
+          : liveAvailable
+        const restored = Math.min(eqData.quantity_total, eqData.quantity_available + loanData.quantity)
         transaction.update(equipmentRef, {
           quantity_available: restored,
+          available_unit_codes: restoredUnits,
           status: 'available',
           last_loan_id: loan.id,
           last_loan_action: 'return',
@@ -1266,7 +1316,7 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
                 ))}
               </div>
             )}
-            <EquipmentTable items={overviewEquipment} canMove canBorrowItem={canBorrowEquipment} onReturn={returnEquipment} onLoan={openLoan} hasActiveLoan={activeLoan} />
+            <EquipmentTable items={overviewEquipment} canMove showUnitCodes={canManage} canBorrowItem={canBorrowEquipment} onReturn={returnEquipment} onLoan={openLoan} hasActiveLoan={activeLoan} />
           </>
         )}
 
@@ -1290,7 +1340,7 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
                 </div>
               )}
             </div>
-            <EquipmentTable items={filtered} canMove canBorrowItem={canBorrowEquipment} onReturn={returnEquipment} onLoan={openLoan} hasActiveLoan={activeLoan} />
+            <EquipmentTable items={filtered} canMove showUnitCodes={canManage} canBorrowItem={canBorrowEquipment} onReturn={returnEquipment} onLoan={openLoan} hasActiveLoan={activeLoan} />
           </>
         )}
 
@@ -1438,10 +1488,6 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
             </label>
             <label>Nome do equipamento<input name="name" placeholder="Ex.: Kit Arduino Uno R3" maxLength={150} required /></label>
             <div className="modal-row-2">
-              <label>Código único<input name="code" placeholder="Ex.: ARD-001" maxLength={100} required /></label>
-              <label>Quantidade total<input name="quantity_total" type="number" min="1" defaultValue="1" required /></label>
-            </div>
-            <div className="modal-row-2">
               <label>
                 Categoria
                 <select
@@ -1457,7 +1503,18 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
                   <option value="__other__">Outro (cadastrar nova categoria)...</option>
                 </select>
               </label>
-              <label>Localização<input name="location" placeholder="Ex.: Armário A · Gaveta 2" maxLength={150} required /></label>
+              <label>
+                Quantidade total
+                <input
+                  name="quantity_total"
+                  type="number"
+                  min="1"
+                  max="200"
+                  value={equipmentQuantity}
+                  onChange={(event) => setEquipmentQuantity(Math.max(1, Number(event.target.value) || 1))}
+                  required
+                />
+              </label>
             </div>
             {equipmentCategoryChoice === '__other__' && (
               <label>
@@ -1470,6 +1527,23 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
                   required
                 />
               </label>
+            )}
+            <label>Localização<input name="location" placeholder="Ex.: Armário A · Gaveta 2" maxLength={150} required /></label>
+            {previewEquipmentCode && (
+              <div className="generated-codes-preview">
+                <div className="generated-codes-head">
+                  <span>Código gerado:</span>
+                  <code className="code-tag">{previewEquipmentCode}</code>
+                </div>
+                <div className="unit-codes-chips">
+                  {previewUnitCodes.slice(0, 8).map((unitCode) => (
+                    <span key={unitCode} className="unit-code-chip free">{unitCode}</span>
+                  ))}
+                  {previewUnitCodes.length > 8 && (
+                    <span className="unit-code-chip">+{previewUnitCodes.length - 8} unidades</span>
+                  )}
+                </div>
+              </div>
             )}
             <button className="primary-button full">Cadastrar equipamento</button>
           </form>
@@ -1486,11 +1560,40 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
             </div>
           </div>
           <form onSubmit={createLoan}>
-            <div className="modal-row-2">
-              <label>Quantidade<input name="quantity" type="number" min="1" max={selected.quantity_available} defaultValue="1" required /></label>
-              <label>Previsão de devolução<input name="expected_return_at" type="date" min={new Date().toISOString().slice(0, 10)} required /></label>
-            </div>
-            <button className="primary-button full">Confirmar retirada</button>
+            {(() => {
+              const { all: allUnits, available: availableUnits } = getEquipmentUnitCodes(selected)
+              const availableSet = new Set(availableUnits)
+              return (
+                <div className="loan-unit-picker">
+                  <div className="loan-unit-picker-head">
+                    <span>{canManage ? 'Escolha os códigos das unidades para liberar' : 'Selecione as unidades desejadas'}</span>
+                    <strong>{selectedUnitCodes.length} selecionada(s)</strong>
+                  </div>
+                  <div className="loan-unit-grid">
+                    {allUnits.map((unitCode) => {
+                      const isFree = availableSet.has(unitCode)
+                      const isChecked = selectedUnitCodes.includes(unitCode)
+                      return (
+                        <button
+                          key={unitCode}
+                          type="button"
+                          disabled={!isFree}
+                          className={`unit-pick-btn ${isChecked ? 'selected' : ''} ${!isFree ? 'busy' : ''}`}
+                          onClick={() => toggleUnitCodeSelection(unitCode)}
+                        >
+                          <span className="unit-pick-code">{unitCode}</span>
+                          <small>{isFree ? (isChecked ? 'Selecionada' : 'Disponível') : 'Em uso'}</small>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              )
+            })()}
+            <label>Previsão de devolução<input name="expected_return_at" type="date" min={new Date().toISOString().slice(0, 10)} required /></label>
+            <button className="primary-button full" disabled={selectedUnitCodes.length === 0}>
+              Confirmar retirada ({selectedUnitCodes.length} un.)
+            </button>
           </form>
         </Modal>
       )}

@@ -24,6 +24,8 @@ export type Equipment = {
   status: 'available' | 'borrowed'
   quantity_total: number
   quantity_available: number
+  unit_codes?: string[]
+  available_unit_codes?: string[]
   created_at: string
 }
 
@@ -37,6 +39,7 @@ export type Loan = {
   expected_return_at: string
   returned_at: string | null
   quantity: number
+  unit_codes?: string[]
 }
 
 export type FilamentStock = {

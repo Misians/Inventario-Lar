@@ -101,7 +101,7 @@ service cloud.firestore {
       return isApproved()
         && hasLabAccess(itemLabId(resource.data))
         && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['quantity_available', 'status', 'last_loan_id', 'last_loan_action'])
+          .hasOnly(['quantity_available', 'available_unit_codes', 'status', 'last_loan_id', 'last_loan_action'])
         && request.resource.data.last_loan_action == 'borrow'
         && !exists(loanRef)
         && existsAfter(loanRef)
@@ -123,7 +123,7 @@ service cloud.firestore {
       let loanAfter = getAfter(loanRef).data;
       return isApproved()
         && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['quantity_available', 'status', 'last_loan_id', 'last_loan_action'])
+          .hasOnly(['quantity_available', 'available_unit_codes', 'status', 'last_loan_id', 'last_loan_action'])
         && request.resource.data.last_loan_action == 'return'
         && exists(loanRef)
         && existsAfter(loanRef)
@@ -275,7 +275,7 @@ service cloud.firestore {
         && request.resource.data.code.lower() == equipmentId
         && request.resource.data.keys().hasOnly([
           'lab_id', 'name', 'code', 'category', 'location', 'status',
-          'quantity_total', 'quantity_available', 'created_at'
+          'quantity_total', 'quantity_available', 'unit_codes', 'available_unit_codes', 'created_at'
         ])
         && request.resource.data.quantity_total is int
         && request.resource.data.quantity_total > 0
@@ -299,7 +299,7 @@ service cloud.firestore {
         ])
         && request.resource.data.keys().hasOnly([
           'id', 'lab_id', 'equipment_id', 'borrower_id', 'person_name', 'taken_at',
-          'expected_return_at', 'returned_at', 'quantity'
+          'expected_return_at', 'returned_at', 'quantity', 'unit_codes'
         ])
         && request.resource.data.id == loanId
         && request.resource.data.borrower_id == request.auth.uid
