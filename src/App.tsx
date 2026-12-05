@@ -774,9 +774,16 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
 
   const roleLabel = role === 'administrador' ? 'Administrador' : role === 'professor' ? 'Professor' : 'Aluno'
   const activeLogo = preferences.theme === 'dark' ? logoLightText : logoDarkText
+  const effectiveAccent = activeLab === 'lar'
+    ? 'blue'
+    : activeLab === 'lumen'
+      ? 'green'
+      : activeLab === 'lita'
+        ? 'purple'
+        : preferences.accent
 
   return (
-    <div className="app-shell" data-theme={preferences.theme} data-accent={preferences.accent} data-density={preferences.density}>
+    <div className="app-shell" data-theme={preferences.theme} data-accent={effectiveAccent} data-density={preferences.density}>
       <header className="mobile-topbar">
         <div className="mobile-topbar-brand">
           <button type="button" className="mobile-menu-btn" aria-label="Abrir menu" onClick={() => setMobileNavOpen(true)}>
@@ -807,37 +814,6 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
           </button>
         </div>
 
-        <div className="lab-switcher" role="group" aria-label="Selecionar laboratório">
-          <span className="lab-switcher-label">Laboratório ativo</span>
-          <div className="lab-switcher-pills">
-            {userLabs.map((labId) => {
-              const lab = getLabInfo(labId)
-              return (
-                <button
-                  key={lab.id}
-                  type="button"
-                  className={`lab-switch-pill ${activeLab === lab.id ? 'active' : ''}`}
-                  data-lab={lab.id}
-                  onClick={() => setActiveLab(lab.id)}
-                  title={lab.name}
-                >
-                  {lab.code}
-                </button>
-              )
-            })}
-            {(userLabs.length > 1 || role === 'administrador') && (
-              <button
-                type="button"
-                className={`lab-switch-pill ${activeLab === 'interlabs' ? 'active' : ''}`}
-                onClick={() => setActiveLab('interlabs')}
-                title="Visão consolidada de todos os seus laboratórios"
-              >
-                Todos
-              </button>
-            )}
-          </div>
-        </div>
-
         <nav>
           <span className="nav-section-label">Operação</span>
           <Nav active={tab === 'overview'} click={() => selectTab('overview')} icon={<ClipboardList size={18} />}>Visão geral</Nav>
@@ -850,18 +826,10 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
           <Nav active={tab === 'users'} click={() => selectTab('users')} icon={<Users size={18} />}>Usuários</Nav>
           <Nav active={tab === 'reports'} click={() => selectTab('reports')} icon={<BarChart3 size={18} />}>Relatórios</Nav>
           {canManage && (
-            <>
-              <Nav active={tab === 'notifications'} click={() => selectTab('notifications')} icon={<Bell size={18} />} badge={unreadNotificationsCount} badgeTone="warning">
-                Notificações
-              </Nav>
-              <Nav active={tab === 'access'} click={() => selectTab('access')} icon={<UserRoundCheck size={18} />} badge={accessRequests.length}>
-                Aprovar acessos
-              </Nav>
-            </>
+            <Nav active={tab === 'access'} click={() => selectTab('access')} icon={<UserRoundCheck size={18} />} badge={accessRequests.length}>
+              Aprovar acessos
+            </Nav>
           )}
-
-          <span className="nav-section-label">Preferências</span>
-          <Nav active={tab === 'settings'} click={() => selectTab('settings')} icon={<Settings size={18} />}>Configurações</Nav>
         </nav>
 
         <div className="sidebar-bottom">
@@ -878,6 +846,95 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
       </aside>
 
       <main className="main-content">
+        <nav className="top-navbar" aria-label="Barra superior">
+          <div className="top-navbar-left">
+            <div className="lab-switcher-pills" role="group" aria-label="Selecionar laboratório">
+              {userLabs.map((labId) => {
+                const lab = getLabInfo(labId)
+                return (
+                  <button
+                    key={lab.id}
+                    type="button"
+                    className={`lab-switch-pill ${activeLab === lab.id ? 'active' : ''}`}
+                    data-lab={lab.id}
+                    onClick={() => setActiveLab(lab.id)}
+                    title={lab.name}
+                  >
+                    <span className="lab-dot" data-lab={lab.id} />
+                    {lab.code}
+                  </button>
+                )
+              })}
+              {(userLabs.length > 1 || role === 'administrador') && (
+                <button
+                  type="button"
+                  className={`lab-switch-pill ${activeLab === 'interlabs' ? 'active' : ''}`}
+                  onClick={() => setActiveLab('interlabs')}
+                  title="Visão consolidada de todos os seus laboratórios"
+                >
+                  Todos
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="top-navbar-right">
+            <label className="quick-jump-search" title="Buscar equipamento e ir para o catálogo">
+              <Search size={14} />
+              <input
+                value={search}
+                onChange={(event) => {
+                  setSearch(event.target.value)
+                  if (tab !== 'equipment' && event.target.value.trim()) setTab('equipment')
+                }}
+                placeholder="Busca rápida no catálogo..."
+              />
+            </label>
+
+            {canManage && (
+              <button
+                type="button"
+                className={`top-nav-btn ${tab === 'notifications' ? 'active' : ''}`}
+                onClick={() => selectTab('notifications')}
+                title="Notificações"
+              >
+                <Bell size={15} />
+                <span className="top-nav-label">Notificações</span>
+                {unreadNotificationsCount > 0 && (
+                  <span className="top-nav-badge">{unreadNotificationsCount}</span>
+                )}
+              </button>
+            )}
+
+            <button
+              type="button"
+              className={`top-nav-btn ${tab === 'settings' ? 'active' : ''}`}
+              onClick={() => selectTab('settings')}
+              title="Configurações"
+            >
+              <Settings size={15} />
+              <span className="top-nav-label">Configurações</span>
+            </button>
+
+            <button
+              type="button"
+              className="icon-toggle-btn"
+              title={preferences.theme === 'dark' ? 'Mudar para tema claro' : 'Mudar para tema escuro'}
+              aria-label="Alternar tema claro ou escuro"
+              onClick={() => updatePreferences({ ...preferences, theme: preferences.theme === 'dark' ? 'light' : 'dark' })}
+            >
+              {preferences.theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+            </button>
+
+            <span className="session-pill">
+              <span className="session-role-dot" />
+              {roleLabel}
+            </span>
+
+            <button type="button" className="signout-button" onClick={onSignOut}><LogOut size={14} /> Sair</button>
+          </div>
+        </nav>
+
         <header className="workspace-header">
           <div className="workspace-header-left">
             <div className="workspace-breadcrumb">
@@ -890,39 +947,8 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
           </div>
 
           <div className="workspace-header-right">
-            <div className="workspace-utility-row">
-              <label className="quick-jump-search" title="Buscar equipamento e ir para o catálogo">
-                <Search size={14} />
-                <input
-                  value={search}
-                  onChange={(event) => {
-                    setSearch(event.target.value)
-                    if (tab !== 'equipment' && event.target.value.trim()) setTab('equipment')
-                  }}
-                  placeholder="Busca rápida no catálogo..."
-                />
-              </label>
-
-              <span className="session-pill">
-                <span className="session-role-dot" />
-                {roleLabel}
-              </span>
-
-              <button
-                type="button"
-                className="icon-toggle-btn"
-                title={preferences.theme === 'dark' ? 'Mudar para tema claro' : 'Mudar para tema escuro'}
-                aria-label="Alternar tema claro ou escuro"
-                onClick={() => updatePreferences({ ...preferences, theme: preferences.theme === 'dark' ? 'light' : 'dark' })}
-              >
-                {preferences.theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
-              </button>
-
-              <button type="button" className="signout-button" onClick={onSignOut}><LogOut size={14} /> Sair</button>
-            </div>
-
             <div className="workspace-cta-row">
-              {tab === 'access' || tab === 'settings' || tab === 'users' || tab === 'projects' || tab === 'history' ? null : tab === 'reports' ? (
+              {tab === 'access' || tab === 'settings' || tab === 'users' || tab === 'projects' || tab === 'history' || tab === 'notifications' ? null : tab === 'reports' ? (
                 <div className="report-actions">
                   <button className="secondary-button" onClick={() => exportCsv(equipment, loans, reservations)}><Download size={16} /> Exportar CSV</button>
                   <button className="primary-button" onClick={() => exportPdf(equipment, loans, reservations)}><FileText size={16} /> Gerar PDF</button>

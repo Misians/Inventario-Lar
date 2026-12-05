@@ -2442,3 +2442,118 @@
     justify-content: flex-end;
   }
 }
+
+/* ==========================================================================
+   Top Navbar (Lab Switcher, Notifications, Settings & Utilities)
+   ========================================================================== */
+
+.top-navbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 10px 14px;
+  margin-bottom: 18px;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-xs);
+  flex-wrap: wrap;
+}
+
+.top-navbar-left,
+.top-navbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.lab-switch-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lab-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #0e6f91;
+}
+
+.lab-dot[data-lab="lumen"] {
+  background: #0f7b55;
+}
+
+.lab-dot[data-lab="lita"] {
+  background: #6842c2;
+}
+
+.lab-switch-pill.active .lab-dot {
+  background: #ffffff;
+}
+
+.top-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--bg-surface-subtle);
+  color: var(--ink-secondary);
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: all 0.15s ease;
+}
+
+.top-nav-btn:hover {
+  border-color: var(--accent-border);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.top-nav-btn.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.top-nav-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-contrast);
+  font-size: 10.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 960px) {
+  .top-navbar {
+    padding: 10px 12px;
+  }
+
+  .top-navbar-right {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .top-nav-label {
+    display: none;
+  }
+}
+
+@media print {
+  .top-navbar {
+    display: none !important;
+  }
+}
