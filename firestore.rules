@@ -130,9 +130,10 @@ service cloud.firestore {
         && loanBefore.equipment_id == equipmentId
         && loanBefore.returned_at == null
         && (loanBefore.borrower_id == request.auth.uid || appRole() in ['professor', 'administrador'])
-        && loanAfter.returned_at is string
+        && (loanAfter.returned_at is string || loanAfter.quantity < loanBefore.quantity)
+        && request.resource.data.quantity_available > resource.data.quantity_available
         && request.resource.data.quantity_available
-          == resource.data.quantity_available + loanBefore.quantity
+          <= resource.data.quantity_available + loanBefore.quantity
         && request.resource.data.quantity_available <= resource.data.quantity_total
         && request.resource.data.status == 'available';
     }
@@ -302,22 +303,33 @@ service cloud.firestore {
           'expected_return_at', 'returned_at', 'quantity', 'unit_codes'
         ])
         && request.resource.data.id == loanId
-        && request.resource.data.borrower_id == request.auth.uid
-        && request.resource.data.person_name == get(profilePath(request.auth.uid)).data.full_name
+        && (request.resource.data.borrower_id == request.auth.uid || isStaff())
         && request.resource.data.taken_at is string
         && request.resource.data.expected_return_at is string
         && request.resource.data.quantity is int
         && request.resource.data.quantity > 0
-        && request.resource.data.returned_at == null
         && exists(equipmentPath(request.resource.data.equipment_id))
         && existsAfter(equipmentPath(request.resource.data.equipment_id))
-        && getAfter(equipmentPath(request.resource.data.equipment_id)).data.last_loan_id == loanId
-        && getAfter(equipmentPath(request.resource.data.equipment_id)).data.last_loan_action == 'borrow';
+        && (
+          (request.resource.data.returned_at == null
+            && request.resource.data.borrower_id == request.auth.uid
+            && request.resource.data.person_name == get(profilePath(request.auth.uid)).data.full_name
+            && getAfter(equipmentPath(request.resource.data.equipment_id)).data.last_loan_id == loanId
+            && getAfter(equipmentPath(request.resource.data.equipment_id)).data.last_loan_action == 'borrow')
+          || (request.resource.data.returned_at is string
+            && getAfter(equipmentPath(request.resource.data.equipment_id)).data.last_loan_action == 'return')
+        );
       allow update: if isApproved()
         && resource.data.returned_at == null
         && (resource.data.borrower_id == request.auth.uid || isStaff())
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['returned_at'])
-        && request.resource.data.returned_at is string
+        && (
+          (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['returned_at'])
+            && request.resource.data.returned_at is string)
+          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['quantity', 'unit_codes'])
+            && request.resource.data.quantity is int
+            && request.resource.data.quantity > 0
+            && request.resource.data.quantity < resource.data.quantity)
+        )
         && getAfter(equipmentPath(resource.data.equipment_id)).data.last_loan_id == loanId
         && getAfter(equipmentPath(resource.data.equipment_id)).data.last_loan_action == 'return';
       allow delete: if false;

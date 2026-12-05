@@ -1027,3 +1027,22 @@
     height: 112px;
   }
 }
+
+.return-loans-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 14px;
+  max-height: 290px;
+  overflow-y: auto;
+}
+
+.return-loan-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--bg-surface-subtle);
+  border: 1px solid var(--line);
+}

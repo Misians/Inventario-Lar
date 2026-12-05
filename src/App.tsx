@@ -257,12 +257,13 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
   const [search, setSearch] = useState('')
   const [categoryFilter, setCategoryFilter] = useState<string>('all')
   const [overviewCategory, setOverviewCategory] = useState<string>('all')
-  const [modal, setModal] = useState<'equipment' | 'loan' | 'reservation' | null>(null)
+  const [modal, setModal] = useState<'equipment' | 'loan' | 'return' | 'reservation' | null>(null)
   const [selected, setSelected] = useState<Equipment | null>(null)
   const [equipmentCategoryChoice, setEquipmentCategoryChoice] = useState('')
   const [customEquipmentCategory, setCustomEquipmentCategory] = useState('')
   const [equipmentQuantity, setEquipmentQuantity] = useState(1)
   const [selectedUnitCodes, setSelectedUnitCodes] = useState<string[]>([])
+  const [selectedReturnMap, setSelectedReturnMap] = useState<Record<string, string[]>>({})
   const [reservationFilamentId, setReservationFilamentId] = useState('')
   const [finishFilamentSpool, setFinishFilamentSpool] = useState(false)
   const [error, setError] = useState(initialError)
@@ -479,6 +480,7 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
     setCustomEquipmentCategory('')
     setEquipmentQuantity(1)
     setSelectedUnitCodes([])
+    setSelectedReturnMap({})
     setReservationFilamentId('')
     setFinishFilamentSpool(false)
   }
@@ -636,36 +638,101 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
     }
   }
 
-  const returnEquipment = async (item: Equipment) => {
-    if (!db) return
-    const loan = loans.find((entry) => entry.equipment_id === item.id && !entry.returned_at)
-    if (!loan) return setError('Não há retirada ativa para este equipamento.')
-    const equipmentRef = doc(db, 'equipment', item.id)
-    const loanRef = doc(db, 'loans', loan.id)
+  const getLoanUnitCodes = (item: Equipment, loan: Loan): string[] => {
+    if (loan.unit_codes && loan.unit_codes.length > 0) return loan.unit_codes
+    return Array.from({ length: loan.quantity }, (_, idx) => `${item.code}-UN${idx + 1}`)
+  }
+
+  const openReturnModal = (item: Equipment) => {
+    const activeLoans = loans.filter((entry) => entry.equipment_id === item.id && !entry.returned_at)
+    if (activeLoans.length === 0) {
+      setError('Não há retirada ativa para este equipamento.')
+      return
+    }
+    const initialMap: Record<string, string[]> = {}
+    activeLoans.forEach((loan, idx) => {
+      initialMap[loan.id] = idx === 0 ? getLoanUnitCodes(item, loan) : []
+    })
+    setSelected(item)
+    setSelectedReturnMap(initialMap)
+    setModal('return')
+  }
+
+  const toggleReturnUnit = (loanId: string, unitCode: string) => {
+    setSelectedReturnMap((prev) => {
+      const current = prev[loanId] ?? []
+      const next = current.includes(unitCode)
+        ? current.filter((code) => code !== unitCode)
+        : [...current, unitCode]
+      return { ...prev, [loanId]: next }
+    })
+  }
+
+  const confirmReturn = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!db || !selected) return
+    const entries = Object.entries(selectedReturnMap).filter(([, units]) => units.length > 0)
+    if (entries.length === 0) {
+      return setError('Selecione pelo menos uma unidade para registrar a devolução.')
+    }
+    const equipmentRef = doc(db, 'equipment', selected.id)
+    const nowIso = new Date().toISOString()
     try {
-      await runTransaction(db, async (transaction) => {
-        const [currentLoan, currentEquipment] = await Promise.all([transaction.get(loanRef), transaction.get(equipmentRef)])
-        if (!currentLoan.exists() || !currentEquipment.exists() || currentLoan.data().returned_at) {
-          throw new Error('A retirada já foi devolvida ou não existe.')
-        }
-        const eqData = currentEquipment.data() as Equipment
-        const loanData = currentLoan.data() as Loan
-        const { all: allUnits, available: liveAvailable } = getEquipmentUnitCodes({ ...eqData, id: currentEquipment.id })
-        const restoredUnits = loanData.unit_codes && loanData.unit_codes.length > 0
-          ? allUnits.filter((code) => liveAvailable.includes(code) || loanData.unit_codes!.includes(code))
-          : liveAvailable
-        const restored = Math.min(eqData.quantity_total, eqData.quantity_available + loanData.quantity)
-        transaction.update(equipmentRef, {
-          quantity_available: restored,
-          available_unit_codes: restoredUnits,
-          status: 'available',
-          last_loan_id: loan.id,
-          last_loan_action: 'return',
+      const returnedLabels: string[] = []
+      for (const [loanId, selectedUnits] of entries) {
+        const loanRef = doc(db, 'loans', loanId)
+        await runTransaction(db, async (transaction) => {
+          const [currentLoan, currentEquipment] = await Promise.all([transaction.get(loanRef), transaction.get(equipmentRef)])
+          if (!currentLoan.exists() || !currentEquipment.exists() || currentLoan.data().returned_at) {
+            throw new Error('Uma das retiradas selecionadas já foi devolvida.')
+          }
+          const eqData = currentEquipment.data() as Equipment
+          const loanData = currentLoan.data() as Loan
+          const loanUnits = getLoanUnitCodes({ ...eqData, id: currentEquipment.id }, { ...loanData, id: currentLoan.id })
+          const validSelected = selectedUnits.filter((code) => loanUnits.includes(code))
+          if (validSelected.length === 0) return
+
+          const remainingUnits = loanUnits.filter((code) => !validSelected.includes(code))
+          const { all: allUnits, available: liveAvailable } = getEquipmentUnitCodes({ ...eqData, id: currentEquipment.id })
+          const restoredUnitSet = new Set([...liveAvailable, ...validSelected])
+          const nextAvailableUnits = allUnits.filter((code) => restoredUnitSet.has(code))
+          const restoredQty = Math.min(eqData.quantity_total, eqData.quantity_available + validSelected.length)
+
+          if (remainingUnits.length === 0) {
+            transaction.update(loanRef, { returned_at: nowIso })
+          } else {
+            const historyRef = doc(collection(db!, 'loans'))
+            transaction.set(historyRef, {
+              id: historyRef.id,
+              lab_id: getItemLabId(loanData.lab_id ?? eqData.lab_id),
+              equipment_id: currentEquipment.id,
+              borrower_id: loanData.borrower_id,
+              person_name: loanData.person_name,
+              taken_at: loanData.taken_at,
+              expected_return_at: loanData.expected_return_at,
+              returned_at: nowIso,
+              quantity: validSelected.length,
+              unit_codes: validSelected,
+            })
+            transaction.update(loanRef, {
+              quantity: remainingUnits.length,
+              unit_codes: remainingUnits,
+            })
+          }
+
+          transaction.update(equipmentRef, {
+            quantity_available: restoredQty,
+            available_unit_codes: nextAvailableUnits,
+            status: 'available',
+            last_loan_id: loanId,
+            last_loan_action: 'return',
+          })
+          returnedLabels.push(...validSelected)
         })
-        transaction.update(loanRef, { returned_at: new Date().toISOString() })
-      })
-      setNotice('Devolução registrada no inventário.')
+      }
+      setNotice(`Devolução registrada no histórico (${returnedLabels.join(', ')}).`)
       await loadData()
+      closeModal()
     } catch (returnError) {
       setError(returnError instanceof Error ? returnError.message : 'Não foi possível registrar a devolução.')
     }
@@ -1344,7 +1411,7 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
                 ))}
               </div>
             )}
-            <EquipmentTable items={overviewEquipment} canMove showUnitCodes={canManage} canBorrowItem={canBorrowEquipment} onReturn={returnEquipment} onLoan={openLoan} hasActiveLoan={activeLoan} />
+            <EquipmentTable items={overviewEquipment} canMove showUnitCodes={canManage} canBorrowItem={canBorrowEquipment} onReturn={openReturnModal} onLoan={openLoan} hasActiveLoan={activeLoan} />
           </>
         )}
 
@@ -1368,7 +1435,7 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
                 </div>
               )}
             </div>
-            <EquipmentTable items={filtered} canMove showUnitCodes={canManage} canBorrowItem={canBorrowEquipment} onReturn={returnEquipment} onLoan={openLoan} hasActiveLoan={activeLoan} />
+            <EquipmentTable items={filtered} canMove showUnitCodes={canManage} canBorrowItem={canBorrowEquipment} onReturn={openReturnModal} onLoan={openLoan} hasActiveLoan={activeLoan} />
           </>
         )}
 
@@ -1622,6 +1689,63 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
             <button className="primary-button full" disabled={selectedUnitCodes.length === 0}>
               Confirmar retirada ({selectedUnitCodes.length} un.)
             </button>
+          </form>
+        </Modal>
+      )}
+
+      {modal === 'return' && selected && (
+        <Modal title="Registrar devolução" onClose={closeModal}>
+          <div className="modal-selected-equipment">
+            <span className="equipment-icon"><Package size={18} /></span>
+            <div>
+              <strong>{selected.name}</strong>
+              <small>{selected.code} · Selecione as unidades que estão sendo devolvidas</small>
+            </div>
+          </div>
+          <form onSubmit={confirmReturn}>
+            {(() => {
+              const activeLoans = loans.filter((entry) => entry.equipment_id === selected.id && !entry.returned_at)
+              const totalSelected = Object.values(selectedReturnMap).reduce((sum, list) => sum + list.length, 0)
+              return (
+                <>
+                  <div className="return-loans-list">
+                    {activeLoans.map((loan) => {
+                      const units = getLoanUnitCodes(selected, loan)
+                      const picked = selectedReturnMap[loan.id] ?? []
+                      return (
+                        <div className="return-loan-block" key={loan.id}>
+                          <div className="loan-unit-picker-head">
+                            <span>
+                              <strong>{loan.person_name}</strong> · retirado em {formatDate(loan.taken_at)}
+                            </span>
+                            <strong>{picked.length}/{units.length}</strong>
+                          </div>
+                          <div className="loan-unit-grid">
+                            {units.map((unitCode) => {
+                              const isChecked = picked.includes(unitCode)
+                              return (
+                                <button
+                                  key={`${loan.id}-${unitCode}`}
+                                  type="button"
+                                  className={`unit-pick-btn ${isChecked ? 'selected' : ''}`}
+                                  onClick={() => toggleReturnUnit(loan.id, unitCode)}
+                                >
+                                  <span className="unit-pick-code">{unitCode}</span>
+                                  <small>{isChecked ? 'Devolver' : 'Manter em uso'}</small>
+                                </button>
+                              )
+                            })}
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                  <button className="primary-button full" disabled={totalSelected === 0}>
+                    Confirmar devolução ({totalSelected} un.)
+                  </button>
+                </>
+              )
+            })()}
           </form>
         </Modal>
       )}
