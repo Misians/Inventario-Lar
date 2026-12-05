@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { onAuthStateChanged, reload, sendEmailVerification, signOut } from 'firebase/auth'
 import { addDoc, arrayUnion, collection, doc, getDoc, getDocs, orderBy, query, runTransaction, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore'
-import { Accessibility, AlertCircle, ArrowDownToLine, BarChart3, Bell, CalendarDays, Check, ChevronDown, ClipboardList, Download, FileText, FolderKanban, Globe, Lightbulb, LogOut, Mail, Menu, Monitor, Moon, Package, PanelLeftClose, PanelLeftOpen, Plus, Printer, Scissors, Search, Settings, Settings2, ShieldCheck, Sun, UserRoundCheck, Users, X } from 'lucide-react'
+import { Accessibility, AlertCircle, ArrowDownToLine, BarChart3, Bell, CalendarDays, Check, ChevronDown, ClipboardList, Download, FileText, FolderKanban, Globe, Lightbulb, LogOut, Mail, Megaphone, Menu, Monitor, Moon, Package, PanelLeftClose, PanelLeftOpen, Plus, Printer, Scissors, Search, Settings, Settings2, ShieldCheck, Sun, UserRoundCheck, Users, X } from 'lucide-react'
 import naoRobotImg from './assets/nao-robot.png'
 import { auth, db, isFirebaseConfigured } from './lib/firebase'
 import { generateEquipmentCode, generateUnitCodes, getEquipmentUnitCodes } from './lib/codes'
@@ -12,6 +12,7 @@ import { EquipmentTable } from './components/EquipmentTable'
 import { AccessRequests, AccessStatus, Login, Modal, Nav, PasswordChangeForm, SectionHeading, Stat, UernLogo } from './components/ui'
 import { getInitials } from './utils/format'
 import { HistoryPage } from './pages/HistoryPage'
+import { LabProfilePage } from './pages/LabProfilePage'
 import { LaserCncPage } from './pages/LaserCncPage'
 import { NetworkPage } from './pages/NetworkPage'
 import { NotificationsPage } from './pages/NotificationsPage'
@@ -1165,6 +1166,7 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
   const titles: Record<Tab, { title: string; subtitle: string }> = {
     network: { title: 'Rede de laboratórios', subtitle: 'Explore laboratórios da sua instituição e de outras faculdades, projetos em destaque e parcerias.' },
     overview: { title: 'Visão geral', subtitle: `Resumo em tempo real de equipamentos, empréstimos e atividades (${activeLabInfo.code}).` },
+    lab_profile: { title: `Perfil do ${activeLabInfo.code}`, subtitle: 'Página social do laboratório: notícias, editais, convocações, projetos e personalização.' },
     equipment: { title: 'Equipamentos', subtitle: 'Consulte o catálogo, laboratório responsável e registre movimentações.' },
     history: { title: 'Histórico de movimentações', subtitle: 'Rastreabilidade completa de retiradas, previsões e devoluções.' },
     printer: { title: 'Impressora 3D', subtitle: 'Agendamento supervisionado e gestão de saldo das bobinas de filamento.' },
@@ -1231,6 +1233,7 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
             <>
               <span className="nav-section-label">Operação</span>
               <Nav active={tab === 'overview'} click={() => selectTab('overview')} icon={<ClipboardList size={18} />} title="Visão geral">Visão geral</Nav>
+              <Nav active={tab === 'lab_profile'} click={() => selectTab('lab_profile')} icon={<Megaphone size={18} />} title="Perfil do Lab">Perfil do Lab</Nav>
               {hasEquipmentLoans && (
                 <>
                   <Nav active={tab === 'equipment'} click={() => selectTab('equipment')} icon={<Package size={18} />} title="Equipamentos">Equipamentos</Nav>
@@ -1403,7 +1406,7 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
 
           <div className="workspace-header-right">
             <div className="workspace-cta-row">
-              {tab === 'network' || tab === 'access' || tab === 'settings' || tab === 'users' || tab === 'projects' || tab === 'history' || tab === 'notifications' || tab === 'paper_printer' || tab === 'workstations' || tab === 'laser' ? null : tab === 'reports' ? (
+              {tab === 'network' || tab === 'lab_profile' || tab === 'access' || tab === 'settings' || tab === 'users' || tab === 'projects' || tab === 'history' || tab === 'notifications' || tab === 'paper_printer' || tab === 'workstations' || tab === 'laser' ? null : tab === 'reports' ? (
                 <div className="report-actions">
                   <button className="secondary-button" onClick={() => exportCsv(equipment, loans, reservations)}><Download size={16} /> Exportar CSV</button>
                   <button className="primary-button" onClick={() => exportPdf(equipment, loans, reservations)}><FileText size={16} /> Gerar PDF</button>
@@ -1439,6 +1442,17 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
               setTab('overview')
             }}
             onRefresh={() => { void loadData() }}
+          />
+        )}
+
+        {tab === 'lab_profile' && hasAnyLab && (
+          <LabProfilePage
+            activeLab={activeLab}
+            labInfo={activeLabInfo}
+            laboratories={laboratories}
+            profile={profile}
+            canManage={canManage}
+            onLabUpdated={() => { void loadData() }}
           />
         )}
 

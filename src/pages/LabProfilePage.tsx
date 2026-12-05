@@ -1,0 +1,454 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { FormEvent } from 'react'
+import { addDoc, collection, deleteDoc, doc, getDocs, query, setDoc, updateDoc, where } from 'firebase/firestore'
+import { Building2, FileText, FolderKanban, Handshake, Image as ImageIcon, Megaphone, Pin, Plus, Settings2, Trash2, Video } from 'lucide-react'
+import { db } from '../lib/firebase'
+import { LAB_RESOURCES, getLabResources } from '../lib/labs'
+import type { AccessProfile, LabId, LabPalette, LabPost, LabPostType, LabResource, Laboratory } from '../types'
+import { Empty } from '../components/ui'
+import { ProjectsPage } from './ProjectsPage'
+
+function getYouTubeEmbedUrl(url: string): string | null {
+  try {
+    const parsed = new URL(url)
+    if (parsed.hostname.includes('youtube.com')) {
+      const v = parsed.searchParams.get('v')
+      return v ? `https://www.youtube.com/embed/${v}` : null
+    }
+    if (parsed.hostname === 'youtu.be') {
+      const id = parsed.pathname.replace('/', '')
+      return id ? `https://www.youtube.com/embed/${id}` : null
+    }
+    return null
+  } catch {
+    return null
+  }
+}
+
+export function LabProfilePage({
+  activeLab,
+  labInfo,
+  laboratories,
+  profile,
+  canManage,
+  onLabUpdated,
+}: {
+  activeLab: LabId
+  labInfo: Laboratory
+  laboratories: Laboratory[]
+  profile: AccessProfile
+  canManage: boolean
+  onLabUpdated: () => void
+}) {
+  const [subTab, setSubTab] = useState<'feed' | 'projects' | 'customize'>('feed')
+  const [posts, setPosts] = useState<LabPost[]>([])
+  const [postFilter, setPostFilter] = useState<'all' | LabPostType>('all')
+  const [composerOpen, setComposerOpen] = useState(false)
+  const [postType, setPostType] = useState<LabPostType>('noticia')
+  const [title, setTitle] = useState('')
+  const [content, setContent] = useState('')
+  const [imageUrl, setImageUrl] = useState('')
+  const [videoUrl, setVideoUrl] = useState('')
+  const [documentUrl, setDocumentUrl] = useState('')
+  const [documentLabel, setDocumentLabel] = useState('')
+  const [pinned, setPinned] = useState(false)
+  const [notice, setNotice] = useState('')
+  const [error, setError] = useState('')
+
+  const activeResources = useMemo(() => getLabResources(labInfo), [labInfo])
+
+  const loadPosts = useCallback(async () => {
+    const firestore = db
+    if (!firestore) return
+    try {
+      const snap = await getDocs(query(collection(firestore, 'lab_posts'), where('lab_id', '==', activeLab)))
+      const loaded = snap.docs
+        .map((item) => ({ ...item.data(), id: item.id }) as LabPost)
+        .sort((a, b) => {
+          if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1
+          return new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+        })
+      setPosts(loaded)
+      setError('')
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : 'Não foi possível carregar as publicações do laboratório.')
+    }
+  }, [activeLab])
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void loadPosts() }, 0)
+    return () => window.clearTimeout(timer)
+  }, [loadPosts])
+
+  const filteredPosts = useMemo(
+    () => (postFilter === 'all' ? posts : posts.filter((item) => item.type === postFilter)),
+    [posts, postFilter],
+  )
+
+  const handleImageUpload = (file?: File | null) => {
+    if (!file) return
+    if (file.size > 400 * 1024) {
+      setError('Para anexar imagem direta, use arquivo até 400 KB ou cole um link HTTPS.')
+      return
+    }
+    const reader = new FileReader()
+    reader.onload = () => {
+      if (typeof reader.result === 'string') setImageUrl(reader.result)
+    }
+    reader.readAsDataURL(file)
+  }
+
+  const createPost = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!db || !canManage) return
+    if (!title.trim() || !content.trim()) return setError('Informe título e texto da publicação.')
+    try {
+      await addDoc(collection(db, 'lab_posts'), {
+        lab_id: activeLab,
+        type: postType,
+        title: title.trim(),
+        content: content.trim(),
+        image_url: imageUrl.trim(),
+        video_url: videoUrl.trim(),
+        document_url: documentUrl.trim(),
+        document_label: documentLabel.trim() || 'Abrir documento / edital',
+        pinned,
+        author_uid: profile.id,
+        author_name: profile.full_name,
+        created_at: new Date().toISOString(),
+      })
+      setTitle('')
+      setContent('')
+      setImageUrl('')
+      setVideoUrl('')
+      setDocumentUrl('')
+      setDocumentLabel('')
+      setPinned(false)
+      setComposerOpen(false)
+      setNotice('Publicação adicionada ao mural do laboratório.')
+      await loadPosts()
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : 'Não foi possível publicar.')
+    }
+  }
+
+  const togglePin = async (post: LabPost) => {
+    if (!db || !canManage) return
+    try {
+      await updateDoc(doc(db, 'lab_posts', post.id), { pinned: !post.pinned })
+      await loadPosts()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível fixar a publicação.')
+    }
+  }
+
+  const deletePost = async (post: LabPost) => {
+    if (!db || !canManage) return
+    try {
+      await deleteDoc(doc(db, 'lab_posts', post.id))
+      await loadPosts()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível excluir a publicação.')
+    }
+  }
+
+  const saveProfileSettings = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!db || !canManage) return
+    const form = new FormData(event.currentTarget)
+    const name = String(form.get('name') ?? '').trim() || labInfo.name
+    const faculty = String(form.get('faculty') ?? '').trim()
+    const shortDescription = String(form.get('short_description') ?? '').trim() || labInfo.short_description
+    const acceptsPartnerships = form.get('accepts_partnerships') === 'on'
+    const partnershipNotes = String(form.get('partnership_notes') ?? '').trim()
+    const palette = String(form.get('palette') || labInfo.palette) as LabPalette
+    const selectedResources = form.getAll('resources').map((item) => String(item)) as LabResource[]
+    const resources: LabResource[] = selectedResources.length > 0 ? selectedResources : activeResources
+
+    try {
+      await setDoc(
+        doc(db, 'laboratories', labInfo.id),
+        {
+          ...labInfo,
+          name,
+          faculty,
+          short_description: shortDescription,
+          accepts_partnerships: acceptsPartnerships,
+          partnership_notes: partnershipNotes,
+          palette,
+          resources,
+          status: labInfo.status ?? 'approved',
+        },
+        { merge: true },
+      )
+      setNotice(`Perfil social de ${labInfo.code} atualizado.`)
+      onLabUpdated()
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : 'Não foi possível salvar o perfil do laboratório.')
+    }
+  }
+
+  const formatDate = (iso: string) => {
+    try {
+      return new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date(iso))
+    } catch {
+      return iso
+    }
+  }
+
+  const typeLabel: Record<LabPostType, string> = {
+    noticia: 'Notícia',
+    edital: 'Edital',
+    convocacao: 'Convocação',
+  }
+
+  return (
+    <section className="social-lab-page">
+      <div className="lab-hero social-lab-cover" data-lab={activeLab}>
+        <div className="lab-hero-content">
+          <div className="lab-hero-status">
+            <span className="pulse-dot" />
+            <span>{labInfo.code} · {labInfo.faculty || 'UERN'}</span>
+            <span className={`hero-partner-pill ${labInfo.accepts_partnerships !== false ? 'open' : 'closed'}`}>
+              <Handshake size={12} style={{ verticalAlign: '-1px', marginRight: 4 }} />
+              {labInfo.accepts_partnerships !== false ? 'Aceita parcerias' : 'Parcerias fechadas'}
+            </span>
+          </div>
+          <h2>{labInfo.name}</h2>
+          <p>{labInfo.short_description}</p>
+          {labInfo.accepts_partnerships !== false && labInfo.partnership_notes && (
+            <p style={{ fontSize: 12.5, opacity: 0.85, marginTop: -8 }}>{labInfo.partnership_notes}</p>
+          )}
+        </div>
+        <div className="social-lab-cover-meta">
+          <span className="lab-hero-metric"><Building2 size={14} /> {labInfo.faculty || 'UERN'}</span>
+          <span className="lab-hero-metric"><strong>{posts.length}</strong> publicações</span>
+        </div>
+      </div>
+
+      <div className="social-subnav">
+        <div className="filter-pills">
+          <button type="button" className={`filter-pill ${subTab === 'feed' ? 'active' : ''}`} onClick={() => setSubTab('feed')}>
+            <Megaphone size={14} /> Mural: Notícias, Editais & Convocações
+          </button>
+          <button type="button" className={`filter-pill ${subTab === 'projects' ? 'active' : ''}`} onClick={() => setSubTab('projects')}>
+            <FolderKanban size={14} /> Projetos & Anexos
+          </button>
+          {canManage && (
+            <button type="button" className={`filter-pill ${subTab === 'customize' ? 'active' : ''}`} onClick={() => setSubTab('customize')}>
+              <Settings2 size={14} /> Personalizar Perfil & Recursos
+            </button>
+          )}
+        </div>
+
+        {canManage && subTab === 'feed' && (
+          <button type="button" className="primary-button compact-btn" onClick={() => setComposerOpen((v) => !v)}>
+            <Plus size={15} /> {composerOpen ? 'Fechar editor' : 'Nova publicação'}
+          </button>
+        )}
+      </div>
+
+      {error && <div className="error-note" style={{ marginBottom: 0 }}><span>{error}</span></div>}
+      {notice && <div className="success-note" style={{ marginBottom: 0 }}><span>{notice}</span></div>}
+
+      {subTab === 'feed' && (
+        <>
+          {composerOpen && canManage && (
+            <form className="settings-card social-composer" onSubmit={createPost}>
+              <h3>Publicar no mural do {labInfo.code}</h3>
+              <div className="resource-form-grid">
+                <label>
+                  Tipo de publicação
+                  <select value={postType} onChange={(e) => setPostType(e.target.value as LabPostType)}>
+                    <option value="noticia">Notícia</option>
+                    <option value="edital">Edital</option>
+                    <option value="convocacao">Convocação</option>
+                  </select>
+                </label>
+                <label>
+                  Título
+                  <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ex.: Edital de Seleção de Bolsistas 2026.2" maxLength={160} required />
+                </label>
+              </div>
+              <label className="social-textarea-label">
+                Conteúdo / Comunicado
+                <textarea value={content} onChange={(e) => setContent(e.target.value)} rows={4} placeholder="Escreva os detalhes da notícia, edital ou convocação..." maxLength={4000} required />
+              </label>
+              <div className="resource-form-grid">
+                <label>
+                  <ImageIcon size={13} style={{ verticalAlign: '-2px', marginRight: 4 }} />Imagem (URL HTTPS ou enviar arquivo)
+                  <input value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} placeholder="https://..." />
+                  <input type="file" accept="image/*" onChange={(e) => handleImageUpload(e.target.files?.[0])} style={{ marginTop: 4 }} />
+                </label>
+                <label>
+                  <Video size={13} style={{ verticalAlign: '-2px', marginRight: 4 }} />Vídeo (YouTube ou URL)
+                  <input value={videoUrl} onChange={(e) => setVideoUrl(e.target.value)} placeholder="https://youtube.com/watch?v=..." />
+                </label>
+                <label>
+                  <FileText size={13} style={{ verticalAlign: '-2px', marginRight: 4 }} />Documento / Edital PDF (URL)
+                  <input value={documentUrl} onChange={(e) => setDocumentUrl(e.target.value)} placeholder="https://..." />
+                </label>
+                <label>
+                  Nome do documento (opcional)
+                  <input value={documentLabel} onChange={(e) => setDocumentLabel(e.target.value)} placeholder="Ex.: Baixar Edital PDF" maxLength={80} />
+                </label>
+              </div>
+              <label className="reservation-finish-spool">
+                <input type="checkbox" checked={pinned} onChange={(e) => setPinned(e.target.checked)} />
+                Fixar publicação no topo do mural
+              </label>
+              <button type="submit" className="primary-button compact-btn">Publicar no mural</button>
+            </form>
+          )}
+
+          <div className="filter-pills">
+            <button type="button" className={`filter-pill ${postFilter === 'all' ? 'active' : ''}`} onClick={() => setPostFilter('all')}>
+              Tudo ({posts.length})
+            </button>
+            <button type="button" className={`filter-pill ${postFilter === 'noticia' ? 'active' : ''}`} onClick={() => setPostFilter('noticia')}>
+              Notícias
+            </button>
+            <button type="button" className={`filter-pill ${postFilter === 'edital' ? 'active' : ''}`} onClick={() => setPostFilter('edital')}>
+              Editais
+            </button>
+            <button type="button" className={`filter-pill ${postFilter === 'convocacao' ? 'active' : ''}`} onClick={() => setPostFilter('convocacao')}>
+              Convocações
+            </button>
+          </div>
+
+          {filteredPosts.length === 0 ? (
+            <Empty text="Nenhuma notícia, edital ou convocação publicada neste laboratório ainda." />
+          ) : (
+            <div className="social-feed-list">
+              {filteredPosts.map((post) => {
+                const ytEmbed = post.video_url ? getYouTubeEmbedUrl(post.video_url) : null
+                return (
+                  <article key={post.id} className={`social-post-card ${post.pinned ? 'pinned' : ''}`}>
+                    <div className="social-post-head">
+                      <div className="social-post-badges">
+                        <span className={`post-type-badge ${post.type}`}>{typeLabel[post.type]}</span>
+                        {post.pinned && <span className="post-pin-badge"><Pin size={11} /> Fixado</span>}
+                      </div>
+                      <div className="social-post-meta">
+                        <span>{post.author_name} · {formatDate(post.created_at)}</span>
+                        {canManage && (
+                          <div style={{ display: 'inline-flex', gap: 6 }}>
+                            <button type="button" className="icon-toggle-btn" title={post.pinned ? 'Desafixar' : 'Fixar no topo'} onClick={() => { void togglePin(post) }}>
+                              <Pin size={14} />
+                            </button>
+                            <button type="button" className="icon-toggle-btn" title="Excluir publicação" onClick={() => { void deletePost(post) }}>
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <h3>{post.title}</h3>
+                    <p className="social-post-content">{post.content}</p>
+
+                    {post.image_url && (
+                      <div className="social-post-media">
+                        <img src={post.image_url} alt={post.title} />
+                      </div>
+                    )}
+
+                    {post.video_url && (
+                      <div className="social-post-media">
+                        {ytEmbed ? (
+                          <iframe
+                            src={ytEmbed}
+                            title={post.title}
+                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                            allowFullScreen
+                          />
+                        ) : (
+                          <a href={post.video_url} target="_blank" rel="noopener noreferrer" className="secondary-button compact-btn">
+                            <Video size={14} /> Assistir vídeo
+                          </a>
+                        )}
+                      </div>
+                    )}
+
+                    {post.document_url && (
+                      <div className="social-post-doc">
+                        <a href={post.document_url} target="_blank" rel="noopener noreferrer" className="secondary-button compact-btn">
+                          <FileText size={14} /> {post.document_label || 'Abrir documento / edital'}
+                        </a>
+                      </div>
+                    )}
+                  </article>
+                )
+              })}
+            </div>
+          )}
+        </>
+      )}
+
+      {subTab === 'projects' && (
+        <ProjectsPage profile={profile} canManage={canManage} activeLab={activeLab} laboratories={laboratories} />
+      )}
+
+      {subTab === 'customize' && canManage && (
+        <section className="settings-card">
+          <div className="settings-heading">
+            <span className="settings-icon"><Settings2 size={19} /></span>
+            <div>
+              <h2>Personalizar perfil do {labInfo.code}</h2>
+              <p>Atualize identidade, faculdade, parcerias e os recursos ativos no menu deste laboratório.</p>
+            </div>
+          </div>
+          <form key={labInfo.id} className="lab-settings-form" onSubmit={saveProfileSettings}>
+            <div className="modal-row-2">
+              <label>
+                Nome do laboratório
+                <input name="name" defaultValue={labInfo.name} maxLength={120} required />
+              </label>
+              <label>
+                Faculdade / Departamento
+                <input name="faculty" defaultValue={labInfo.faculty ?? ''} placeholder="Ex.: FANAT · UERN" maxLength={120} />
+              </label>
+            </div>
+            <div className="modal-row-2">
+              <label>
+                Cor do laboratório
+                <select name="palette" defaultValue={labInfo.palette ?? 'ocean'}>
+                  <option value="ocean">Azul</option>
+                  <option value="emerald">Verde</option>
+                  <option value="violet">Roxo</option>
+                </select>
+              </label>
+              <label className="reservation-finish-spool" style={{ alignSelf: 'end', paddingBottom: 10 }}>
+                <input name="accepts_partnerships" type="checkbox" defaultChecked={labInfo.accepts_partnerships !== false} />
+                Aceita parcerias externas e interinstitucionais
+              </label>
+            </div>
+            <label>
+              Descrição e foco de pesquisa
+              <input name="short_description" defaultValue={labInfo.short_description} maxLength={240} required />
+            </label>
+            <label>
+              Detalhes sobre parcerias (opcional)
+              <input name="partnership_notes" defaultValue={labInfo.partnership_notes ?? ''} placeholder="Áreas de interesse, editais, contato..." maxLength={240} />
+            </label>
+            <div className="login-labs-picker">
+              <span>Recursos habilitados neste laboratório (ajustam o menu lateral)</span>
+              <div className="lab-resources-grid">
+                {LAB_RESOURCES.map((res) => (
+                  <label key={res.id} className="lab-resource-check">
+                    <input type="checkbox" name="resources" value={res.id} defaultChecked={activeResources.includes(res.id)} />
+                    <div>
+                      <strong>{res.label}</strong>
+                      <small>{res.description}</small>
+                    </div>
+                  </label>
+                ))}
+              </div>
+            </div>
+            <button type="submit" className="primary-button">Salvar perfil do {labInfo.code}</button>
+          </form>
+        </section>
+      )}
+    </section>
+  )
+}

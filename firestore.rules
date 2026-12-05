@@ -540,7 +540,7 @@ service cloud.firestore {
         allow create: if isStaff()
           && exists(/databases/$(database)/documents/projects/$(projectId))
           && request.resource.data.keys().hasAll(['title', 'url', 'description', 'added_by', 'created_at'])
-          && request.resource.data.keys().hasOnly(['title', 'url', 'description', 'added_by', 'created_at'])
+          && request.resource.data.keys().hasOnly(['title', 'url', 'kind', 'description', 'added_by', 'created_at'])
           && request.resource.data.title is string
           && request.resource.data.title.size() >= 2
           && request.resource.data.title.size() <= 150
@@ -608,6 +608,12 @@ service cloud.firestore {
         && hasLabAccess(itemLabId(resource.data))
         && request.resource.data.status == 'completed';
       allow delete: if false;
+    }
+
+    match /lab_posts/{postId} {
+      allow read: if isApproved() && hasLabAccess(itemLabId(resource.data));
+      allow create: if isStaff() && hasLabAccess(itemLabId(request.resource.data));
+      allow update, delete: if isStaff() && hasLabAccess(itemLabId(resource.data));
     }
 
     match /notifications/{notificationId} {

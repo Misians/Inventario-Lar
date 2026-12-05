@@ -1597,3 +1597,172 @@
   color: var(--ink);
   font-size: 12.5px;
 }
+
+/* Social Lab Profile Page */
+.social-lab-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.social-lab-cover {
+  margin-bottom: 0;
+}
+
+.social-lab-cover-meta {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-end;
+}
+
+.social-subnav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.social-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.social-composer h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.social-textarea-label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.social-textarea-label textarea {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line-strong);
+  background: var(--bg-input);
+  color: var(--ink);
+  font-size: 13.5px;
+  resize: vertical;
+}
+
+.social-feed-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.social-post-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px 20px;
+  border-radius: 18px;
+  background: var(--bg-surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-xs);
+}
+
+.social-post-card.pinned {
+  border-color: var(--accent-border);
+  background: color-mix(in srgb, var(--accent-soft) 24%, var(--bg-surface));
+}
+
+.social-post-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.social-post-badges,
+.social-post-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.post-type-badge {
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+.post-type-badge.noticia {
+  background: var(--info-bg);
+  color: var(--info-fg);
+  border: 1px solid var(--info-border);
+}
+
+.post-type-badge.edital {
+  background: var(--warning-bg);
+  color: var(--warning-fg);
+  border: 1px solid var(--warning-border);
+}
+
+.post-type-badge.convocacao {
+  background: var(--danger-bg);
+  color: var(--danger-fg);
+  border: 1px solid var(--danger-border);
+}
+
+.post-pin-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.social-post-card h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.social-post-content {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--ink-secondary);
+  white-space: pre-wrap;
+}
+
+.social-post-media img {
+  max-width: 100%;
+  max-height: 360px;
+  border-radius: 12px;
+  object-fit: cover;
+  border: 1px solid var(--line);
+}
+
+.social-post-media iframe {
+  width: 100%;
+  max-width: 640px;
+  aspect-ratio: 16 / 9;
+  border: 0;
+  border-radius: 12px;
+}
+
+.social-post-doc {
+  margin-top: 2px;
+}

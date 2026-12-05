@@ -120,6 +120,7 @@ export type AccessProfile = {
 export type Tab =
   | 'network'
   | 'overview'
+  | 'lab_profile'
   | 'equipment'
   | 'history'
   | 'printer'
@@ -222,8 +223,27 @@ export type ProjectDocument = {
   id: string
   title: string
   url: string
+  kind?: 'document' | 'image' | 'video' | 'link'
   description: string
   added_by: string
+  created_at: string
+}
+
+export type LabPostType = 'noticia' | 'edital' | 'convocacao'
+
+export type LabPost = {
+  id: string
+  lab_id: LabId
+  type: LabPostType
+  title: string
+  content: string
+  image_url?: string
+  video_url?: string
+  document_url?: string
+  document_label?: string
+  pinned?: boolean
+  author_uid: string
+  author_name: string
   created_at: string
 }
 

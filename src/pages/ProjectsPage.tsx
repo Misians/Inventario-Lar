@@ -282,22 +282,24 @@ export function ProjectsPage({ profile, canManage, activeLab = 'interlabs', labo
     const form = new FormData(event.currentTarget)
     const url = String(form.get('url')).trim()
     if (!URL.canParse(url) || new URL(url).protocol !== 'https:') {
-      setError('Informe um link HTTPS válido para o documento.')
+      setError('Informe um link HTTPS válido para o anexo.')
       return
     }
+    const kind = String(form.get('kind') || 'document') as 'document' | 'image' | 'video' | 'link'
     try {
       await addDoc(collection(db, 'projects', selectedProject.id, 'documents'), {
         title: String(form.get('title')).trim(),
         url,
+        kind,
         description: String(form.get('description')).trim(),
         added_by: profile.id,
         created_at: new Date().toISOString(),
       })
       setShowDocumentForm(false)
-      setNotice('Documento adicionado ao projeto.')
+      setNotice('Anexo adicionado ao projeto.')
       await loadProjectDetails(selectedProject)
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : 'Não foi possível adicionar o documento.')
+      setError(saveError instanceof Error ? saveError.message : 'Não foi possível adicionar o anexo.')
     }
   }
 
@@ -356,13 +358,22 @@ export function ProjectsPage({ profile, canManage, activeLab = 'interlabs', labo
 
           {showDocumentForm && (
             <form className="project-form project-inline-form" onSubmit={(event) => { void addDocument(event) }}>
-              <label>Título do documento<input name="title" placeholder="Ex.: Esquemático v2.0" maxLength={150} required /></label>
-              <label>Link HTTPS<input name="url" type="url" placeholder="https://drive.google.com/..." required /></label>
+              <label>
+                Tipo de anexo
+                <select name="kind" defaultValue="document">
+                  <option value="document">Documento / PDF</option>
+                  <option value="image">Imagem</option>
+                  <option value="video">Vídeo</option>
+                  <option value="link">Link externo</option>
+                </select>
+              </label>
+              <label>Título do material<input name="title" placeholder="Ex.: Esquemático v2.0, Vídeo do protótipo..." maxLength={150} required /></label>
+              <label>Link HTTPS<input name="url" type="url" placeholder="https://..." required /></label>
               <label className="project-description-field">
-                Descrição do trabalho / documento
+                Descrição do trabalho / anexo
                 <textarea name="description" placeholder="Descreva o conteúdo e objetivo deste material..." maxLength={1000} rows={3} required />
               </label>
-              <button className="primary-button" type="submit">Salvar documento</button>
+              <button className="primary-button" type="submit">Salvar anexo</button>
             </form>
           )}
 
@@ -396,9 +407,17 @@ export function ProjectsPage({ profile, canManage, activeLab = 'interlabs', labo
                 documents.length ? (
                   documents.map((item) => (
                     <article className="project-document" key={item.id}>
-                      <div>
-                        <strong>{item.title}</strong>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <span className="notification-type-tag">
+                            {item.kind === 'image' ? 'Imagem' : item.kind === 'video' ? 'Vídeo' : item.kind === 'link' ? 'Link' : 'Documento'}
+                          </span>
+                          <strong>{item.title}</strong>
+                        </div>
                         <p>{item.description}</p>
+                        {item.kind === 'image' && (
+                          <img src={item.url} alt={item.title} style={{ maxWidth: '100%', maxHeight: 180, borderRadius: 10, marginTop: 8, objectFit: 'cover' }} />
+                        )}
                       </div>
                       <a href={item.url} target="_blank" rel="noopener noreferrer" aria-label={`Abrir ${item.title}`}>
                         <ExternalLink size={17} />
@@ -406,7 +425,7 @@ export function ProjectsPage({ profile, canManage, activeLab = 'interlabs', labo
                     </article>
                   ))
                 ) : (
-                  <Empty text="Ainda não há documentos vinculados a este projeto." />
+                  <Empty text="Ainda não há anexos vinculados a este projeto." />
                 )
               ) : (
                 <p className="muted" style={{ paddingTop: 8 }}>Os documentos serão liberados após a aprovação da sua filiação.</p>
