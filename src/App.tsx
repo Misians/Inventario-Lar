@@ -1386,6 +1386,7 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
           </div>
         </nav>
 
+        {tab !== 'network' && tab !== 'lab_profile' && (
         <header className="workspace-header">
           <div className="workspace-header-left">
             <div className="workspace-breadcrumb">
@@ -1399,7 +1400,7 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
 
           <div className="workspace-header-right">
             <div className="workspace-cta-row">
-              {tab === 'network' || tab === 'lab_profile' || tab === 'access' || tab === 'settings' || tab === 'users' || tab === 'projects' || tab === 'history' || tab === 'notifications' || tab === 'paper_printer' || tab === 'workstations' || tab === 'laser' ? null : tab === 'reports' ? (
+              {tab === 'access' || tab === 'settings' || tab === 'users' || tab === 'projects' || tab === 'history' || tab === 'notifications' || tab === 'paper_printer' || tab === 'workstations' || tab === 'laser' ? null : tab === 'reports' ? (
                 <div className="report-actions">
                   <button className="secondary-button" onClick={() => exportCsv(equipment, loans, reservations)}><Download size={16} /> Exportar CSV</button>
                   <button className="primary-button" onClick={() => exportPdf(equipment, loans, reservations)}><FileText size={16} /> Gerar PDF</button>
@@ -1416,6 +1417,7 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
             </div>
           </div>
         </header>
+        )}
 
         {error && <div className="error-note"><AlertCircle size={17} /><span>{error}</span><button onClick={() => setError('')} aria-label="Fechar alerta"><X size={15} /></button></div>}
         {notice && <div className="success-note"><Check size={17} /><span>{notice}</span><button onClick={() => setNotice('')} aria-label="Fechar aviso"><X size={15} /></button></div>}

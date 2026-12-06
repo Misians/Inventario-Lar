@@ -2444,3 +2444,148 @@ textarea:focus-visible {
   mix-blend-mode: luminosity;
   pointer-events: none;
 }
+
+/* =========================================================
+   LINGUAGEM VISUAL UNIFICADA — DEEP OCEAN & GLASSMORPHISM
+   ========================================================= */
+
+.sidebar {
+  background:
+    radial-gradient(320px 260px at 15% 5%, rgba(56, 189, 248, 0.16), transparent 65%),
+    linear-gradient(180deg, #091e2c 0%, #0e3045 55%, #124866 100%);
+  border-right: 1px solid rgba(255, 255, 255, 0.1);
+  color: #e6f4fa;
+}
+
+.sidebar .uern-wordmark strong,
+.sidebar .sidebar-user-meta strong {
+  color: #ffffff;
+}
+
+.sidebar .uern-wordmark span,
+.sidebar .sidebar-user-meta small,
+.sidebar .nav-group-label {
+  color: rgba(226, 243, 252, 0.68);
+}
+
+.sidebar .nav-item {
+  color: rgba(235, 247, 255, 0.84);
+  border-radius: 11px;
+}
+
+.sidebar .nav-item:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+
+.sidebar .nav-item.active {
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.22);
+}
+
+.sidebar .sidebar-collapse-btn,
+.sidebar .sidebar-footer .secondary-button {
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+}
+
+.sidebar .sidebar-collapse-btn:hover,
+.sidebar .sidebar-footer .secondary-button:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.workspace-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 22px 26px;
+  margin-bottom: 18px;
+  border-radius: 20px;
+  color: #f4fbff;
+  background:
+    radial-gradient(480px 260px at 90% 10%, rgba(255, 255, 255, 0.16), transparent 65%),
+    linear-gradient(135deg, #0c2638 0%, #124866 55%, var(--accent) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 18px 38px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.workspace-breadcrumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  color: #f4fbff;
+  margin-bottom: 8px;
+}
+
+.workspace-breadcrumb span,
+.workspace-breadcrumb strong {
+  color: #ffffff;
+}
+
+.workspace-header h1 {
+  margin: 0 0 4px;
+  color: #ffffff;
+  font: 700 24px/1.15 'Space Grotesk', sans-serif;
+}
+
+.workspace-header p,
+.workspace-header-left p {
+  margin: 0;
+  color: rgba(244, 251, 255, 0.85);
+}
+
+.workspace-header .secondary-button {
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+  backdrop-filter: blur(8px);
+}
+
+.workspace-header .secondary-button:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.workspace-header .primary-button {
+  background: rgba(255, 255, 255, 0.94);
+  color: #0c2638;
+  border: 0;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18);
+}
+
+.workspace-header .primary-button:hover {
+  background: #ffffff;
+  transform: translateY(-1px);
+}
+
+.primary-button {
+  background: linear-gradient(135deg, #0e4a69 0%, var(--accent) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--accent) 26%, transparent);
+}
+
+.primary-button:hover {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+.stat-card {
+  border-top: 3px solid #124866;
+  border-radius: 16px;
+}
+
+.filter-pill.active {
+  background: linear-gradient(135deg, #0c2638 0%, #124866 60%, var(--accent) 100%);
+  color: #ffffff;
+  border-color: transparent;
+}
