@@ -170,7 +170,7 @@ service cloud.firestore {
           'id', 'matricula', 'full_name', 'email', 'account_role', 'status', 'created_at'
         ])
         && request.resource.data.keys().hasOnly([
-          'id', 'matricula', 'full_name', 'email', 'account_role', 'affiliation', 'requested_affiliation', 'labs', 'status', 'created_at'
+          'id', 'matricula', 'full_name', 'email', 'account_role', 'affiliation', 'requested_affiliation', 'university', 'labs', 'status', 'created_at'
         ])
         && (!('labs' in request.resource.data) || request.resource.data.labs is list)
         && request.resource.data.id == uid
@@ -244,7 +244,7 @@ service cloud.firestore {
           'id', 'matricula', 'full_name', 'email', 'account_role', 'status', 'created_at'
         ])
         && request.resource.data.keys().hasOnly([
-          'id', 'matricula', 'full_name', 'email', 'account_role', 'affiliation', 'requested_affiliation', 'labs', 'status', 'created_at'
+          'id', 'matricula', 'full_name', 'email', 'account_role', 'affiliation', 'requested_affiliation', 'university', 'labs', 'status', 'created_at'
         ])
         && request.resource.data.id == uid
         && request.resource.data.matricula is string

@@ -4,7 +4,7 @@ import { addDoc, collection, doc, getDocs, query, setDoc, where } from 'firebase
 import { Check, Clock3, Globe, GraduationCap, Image as ImageIcon, Plus, Search } from 'lucide-react'
 import labThumbImg from '../assets/lab-thumb.webp'
 import { db } from '../lib/firebase'
-import { DEFAULT_LAB_RESOURCES, LAB_RESOURCES, getAffiliationLabel, getLabResources } from '../lib/labs'
+import { DEFAULT_LAB_RESOURCES, LAB_RESOURCES, getAffiliationLabel, getLabResources, getLabUniversity } from '../lib/labs'
 import type { AccessProfile, LabId, LabJoinRequest, LabPalette, LabResource, Laboratory, Project } from '../types'
 import { Empty, Modal } from '../components/ui'
 import { LabProfilePage } from './LabProfilePage'
@@ -27,12 +27,14 @@ export function NetworkPage({
   onRefresh: () => void
 }) {
   const [search, setSearch] = useState('')
+  const [discoverMode, setDiscoverMode] = useState<'labs' | 'universities'>('labs')
   const [scope, setScope] = useState<'all' | 'mine' | 'partners'>('all')
-  const [facultyFilter, setFacultyFilter] = useState<string>('all')
+  const [universityFilter, setUniversityFilter] = useState<string>('all')
   const [featuredProjects, setFeaturedProjects] = useState<Project[]>([])
   const [createModalOpen, setCreateModalOpen] = useState(false)
   const [newLabCode, setNewLabCode] = useState('')
   const [newLabName, setNewLabName] = useState('')
+  const [newLabUniversity, setNewLabUniversity] = useState('UERN')
   const [newLabFaculty, setNewLabFaculty] = useState('')
   const [newLabDescription, setNewLabDescription] = useState('')
   const [newLabPalette, setNewLabPalette] = useState<LabPalette>('ocean')
@@ -64,10 +66,25 @@ export function NetworkPage({
     [laboratories],
   )
 
-  const faculties = useMemo(
-    () => Array.from(new Set(approvedLabs.map((lab) => lab.faculty || 'UERN').filter(Boolean))).sort((a, b) => a.localeCompare(b, 'pt-BR')),
-    [approvedLabs],
-  )
+  const universities = useMemo(() => {
+    const map = new Map<string, { name: string; count: number; palette: LabPalette }>()
+    for (const lab of approvedLabs) {
+      const uni = getLabUniversity(lab)
+      const existing = map.get(uni)
+      if (existing) {
+        existing.count += 1
+      } else {
+        map.set(uni, { name: uni, count: 1, palette: lab.palette || 'ocean' })
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+  }, [approvedLabs])
+
+  const filteredUniversities = useMemo(() => {
+    const term = search.trim().toLocaleLowerCase()
+    if (!term) return universities
+    return universities.filter((uni) => uni.name.toLocaleLowerCase().includes(term))
+  }, [universities, search])
 
   const filteredLabs = useMemo(() => {
     const term = search.trim().toLocaleLowerCase()
@@ -76,14 +93,14 @@ export function NetworkPage({
       const accepts = lab.accepts_partnerships !== false
       if (scope === 'mine' && !isMine) return false
       if (scope === 'partners' && !accepts) return false
-      const labFaculty = lab.faculty || 'UERN'
-      if (facultyFilter !== 'all' && labFaculty !== facultyFilter) return false
+      const labUni = getLabUniversity(lab)
+      if (universityFilter !== 'all' && labUni !== universityFilter) return false
       if (!term) return true
-      return `${lab.code} ${lab.name} ${labFaculty} ${lab.short_description} ${lab.partnership_notes ?? ''}`
+      return `${lab.code} ${lab.name} ${labUni} ${lab.faculty ?? ''} ${lab.short_description} ${lab.partnership_notes ?? ''}`
         .toLocaleLowerCase()
         .includes(term)
     })
-  }, [approvedLabs, scope, facultyFilter, search, userLabs])
+  }, [approvedLabs, scope, universityFilter, search, userLabs])
 
   const resourceLabelMap = useMemo(
     () => new Map(LAB_RESOURCES.map((item) => [item.id, item.label])),
@@ -176,8 +193,8 @@ export function NetworkPage({
     setError('')
     setFeedback('')
     const slug = newLabCode.trim().toLowerCase().replace(/[^a-z0-9-]/g, '')
-    if (!slug || !newLabName.trim() || !newLabFaculty.trim()) {
-      return setError('Preencha sigla, nome e faculdade do laboratório.')
+    if (!slug || !newLabName.trim() || !newLabUniversity.trim()) {
+      return setError('Preencha sigla, nome e universidade do laboratório.')
     }
     if (laboratories.some((l) => l.id === slug)) {
       return setError('Já existe um laboratório com essa sigla.')
@@ -190,6 +207,7 @@ export function NetworkPage({
         id: slug,
         code: newLabCode.trim().toUpperCase(),
         name: newLabName.trim(),
+        university: newLabUniversity.trim().toUpperCase(),
         faculty: newLabFaculty.trim(),
         short_description: newLabDescription.trim() || 'Laboratório de pesquisa e inovação',
         accepts_partnerships: newLabPartnerships,
@@ -220,6 +238,7 @@ export function NetworkPage({
       setCreateModalOpen(false)
       setNewLabCode('')
       setNewLabName('')
+      setNewLabUniversity('UERN')
       setNewLabFaculty('')
       setNewLabDescription('')
       setNewLabBgImage('')
@@ -269,40 +288,110 @@ export function NetworkPage({
       {feedback && <div className="success-note" style={{ marginBottom: 0 }}><Check size={17} /><span>{feedback}</span></div>}
       {error && <div className="error-note" style={{ marginBottom: 0 }}><span>{error}</span></div>}
 
+      <div className="discover-tabs-bar">
+        <div className="filter-pills">
+          <button
+            type="button"
+            className={`filter-pill ${discoverMode === 'labs' ? 'active' : ''}`}
+            onClick={() => setDiscoverMode('labs')}
+          >
+            Laboratórios ({approvedLabs.length})
+          </button>
+          <button
+            type="button"
+            className={`filter-pill ${discoverMode === 'universities' ? 'active' : ''}`}
+            onClick={() => setDiscoverMode('universities')}
+          >
+            <GraduationCap size={14} /> Universidades ({universities.length})
+          </button>
+        </div>
+
+        {discoverMode === 'labs' && universityFilter !== 'all' && (
+          <button
+            type="button"
+            className="secondary-button compact-btn"
+            onClick={() => setUniversityFilter('all')}
+          >
+            Universidade: <strong>{universityFilter}</strong> ×
+          </button>
+        )}
+      </div>
+
       <div className="toolbar" style={{ marginBottom: 16 }}>
         <label className="search">
           <Search size={17} />
           <input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Buscar por laboratório, sigla, faculdade ou área..."
+            placeholder={
+              discoverMode === 'universities'
+                ? 'Buscar universidade (ex.: UERN, UFRN, UFERSA)...'
+                : 'Buscar por laboratório, sigla, universidade ou área...'
+            }
           />
         </label>
 
-        <div className="filter-pills">
-          <button type="button" className={`filter-pill ${scope === 'all' ? 'active' : ''}`} onClick={() => setScope('all')}>
-            Todos ({approvedLabs.length})
-          </button>
-          <button type="button" className={`filter-pill ${scope === 'mine' ? 'active' : ''}`} onClick={() => setScope('mine')}>
-            Meus labs ({userLabs.length})
-          </button>
-          <button type="button" className={`filter-pill ${scope === 'partners' ? 'active' : ''}`} onClick={() => setScope('partners')}>
-            Aceitam parcerias
-          </button>
-          {faculties.length > 1 && faculties.map((fac) => (
-            <button
-              key={fac}
-              type="button"
-              className={`filter-pill ${facultyFilter === fac ? 'active' : ''}`}
-              onClick={() => setFacultyFilter(facultyFilter === fac ? 'all' : fac)}
-            >
-              {fac}
+        {discoverMode === 'labs' && (
+          <div className="filter-pills">
+            <button type="button" className={`filter-pill ${scope === 'all' ? 'active' : ''}`} onClick={() => setScope('all')}>
+              Todos ({approvedLabs.length})
             </button>
-          ))}
-        </div>
+            <button type="button" className={`filter-pill ${scope === 'mine' ? 'active' : ''}`} onClick={() => setScope('mine')}>
+              Meus labs ({userLabs.length})
+            </button>
+            <button type="button" className={`filter-pill ${scope === 'partners' ? 'active' : ''}`} onClick={() => setScope('partners')}>
+              Aceitam parcerias
+            </button>
+            {universities.map((uni) => (
+              <button
+                key={uni.name}
+                type="button"
+                className={`filter-pill ${universityFilter === uni.name ? 'active' : ''}`}
+                onClick={() => setUniversityFilter(universityFilter === uni.name ? 'all' : uni.name)}
+              >
+                {uni.name} ({uni.count})
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
-      {filteredLabs.length === 0 ? (
+      {discoverMode === 'universities' ? (
+        filteredUniversities.length === 0 ? (
+          <Empty text="Nenhuma universidade encontrada para a busca informada." />
+        ) : (
+          <div className="universities-grid">
+            {filteredUniversities.map((uni) => (
+              <article
+                key={uni.name}
+                role="button"
+                tabIndex={0}
+                className="university-card-vivid"
+                data-palette={uni.palette}
+                onClick={() => {
+                  setUniversityFilter(uni.name)
+                  setDiscoverMode('labs')
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault()
+                    setUniversityFilter(uni.name)
+                    setDiscoverMode('labs')
+                  }
+                }}
+              >
+                <div className="university-card-icon">
+                  <GraduationCap size={26} />
+                </div>
+                <div className="university-card-info">
+                  <h3>{uni.name}</h3>
+                  <span>{uni.count} {uni.count === 1 ? 'laboratório ativo' : 'laboratórios ativos'}</span>
+                </div>
+              </article>
+            ))}
+          </div>
+        )
+      ) : filteredLabs.length === 0 ? (
         <Empty text="Nenhum laboratório encontrado para os filtros selecionados." />
       ) : (
         <div className="network-grid">
@@ -345,7 +434,7 @@ export function NetworkPage({
                   <div className="network-card-top">
                     <span className="network-card-uni">
                       <GraduationCap size={15} />
-                      <span>{lab.faculty || 'UERN'}</span>
+                      <span>{getLabUniversity(lab)}</span>
                     </span>
                     <div className="network-card-flags">
                       {isMine && <span className="vivid-status-pill">Seu lab</span>}
@@ -385,10 +474,29 @@ export function NetworkPage({
                 <input value={newLabCode} onChange={(event) => setNewLabCode(event.target.value)} placeholder="Ex.: LABIOT" maxLength={16} required />
               </label>
               <label>
-                Faculdade / Unidade
-                <input value={newLabFaculty} onChange={(event) => setNewLabFaculty(event.target.value)} placeholder="Ex.: FANAT · UERN" maxLength={100} required />
+                Universidade / Instituição
+                <input
+                  value={newLabUniversity}
+                  onChange={(event) => setNewLabUniversity(event.target.value)}
+                  list="create-lab-university-options"
+                  placeholder="Ex.: UERN, UFRN, UFERSA..."
+                  maxLength={80}
+                  required
+                />
+                <datalist id="create-lab-university-options">
+                  <option value="UERN" />
+                  <option value="UFRN" />
+                  <option value="UFERSA" />
+                  <option value="IFRN" />
+                  <option value="UFC" />
+                  <option value="USP" />
+                </datalist>
               </label>
             </div>
+            <label>
+              Faculdade / Departamento (opcional)
+              <input value={newLabFaculty} onChange={(event) => setNewLabFaculty(event.target.value)} placeholder="Ex.: FANAT, DCA, CAMEAM" maxLength={100} />
+            </label>
             <label>
               Nome completo do laboratório
               <input value={newLabName} onChange={(event) => setNewLabName(event.target.value)} placeholder="Ex.: Laboratório de IoT Aplicada" maxLength={120} required />

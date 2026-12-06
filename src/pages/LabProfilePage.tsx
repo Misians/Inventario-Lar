@@ -4,7 +4,7 @@ import { addDoc, collection, deleteDoc, doc, getDocs, query, setDoc, updateDoc, 
 import { ArrowLeft, Building2, Eye, FileText, FolderKanban, Handshake, Image as ImageIcon, Megaphone, Pin, Plus, Settings2, Trash2, UserPlus, Video } from 'lucide-react'
 import labThumbImg from '../assets/lab-thumb.webp'
 import { db } from '../lib/firebase'
-import { LAB_RESOURCES, getLabResources } from '../lib/labs'
+import { LAB_RESOURCES, getLabResources, getLabUniversity } from '../lib/labs'
 import { canEditLabContent as checkCanEditLabContent, filterOpenProjectsForLab } from '../lib/permissions'
 import type { AccessProfile, LabId, LabPalette, LabPost, LabPostType, LabResource, Laboratory, Project, PublicProfile } from '../types'
 import { Empty, Modal } from '../components/ui'
@@ -216,6 +216,7 @@ export function LabProfilePage({
     if (!db || !canEditContent) return
     const form = new FormData(event.currentTarget)
     const name = String(form.get('name') ?? '').trim() || labInfo.name
+    const university = String(form.get('university') ?? '').trim().toUpperCase() || getLabUniversity(labInfo)
     const faculty = String(form.get('faculty') ?? '').trim()
     const shortDescription = String(form.get('short_description') ?? '').trim() || labInfo.short_description
     const acceptsPartnerships = form.get('accepts_partnerships') === 'on'
@@ -232,6 +233,7 @@ export function LabProfilePage({
         {
           ...labInfo,
           name,
+          university,
           faculty,
           short_description: shortDescription,
           accepts_partnerships: acceptsPartnerships,
@@ -334,7 +336,7 @@ export function LabProfilePage({
           <div className="lab-profile-main">
             <div className="lab-profile-topline">
               <span className="lab-profile-faculty">
-                <Building2 size={13} /> {labInfo.faculty || 'UERN'}
+                <Building2 size={13} /> {getLabUniversity(labInfo)}{labInfo.faculty ? ` · ${labInfo.faculty}` : ''}
               </span>
               <span className={`lab-profile-partner ${labInfo.accepts_partnerships !== false ? 'open' : 'closed'}`}>
                 <Handshake size={12} />
@@ -602,10 +604,22 @@ export function LabProfilePage({
                 <input name="name" defaultValue={labInfo.name} maxLength={120} required />
               </label>
               <label>
-                Faculdade / Departamento
-                <input name="faculty" defaultValue={labInfo.faculty ?? ''} placeholder="Ex.: FANAT · UERN" maxLength={120} />
+                Universidade / Instituição
+                <input name="university" defaultValue={getLabUniversity(labInfo)} list="profile-university-options" placeholder="Ex.: UERN, UFRN, UFERSA..." maxLength={80} required />
+                <datalist id="profile-university-options">
+                  <option value="UERN" />
+                  <option value="UFRN" />
+                  <option value="UFERSA" />
+                  <option value="IFRN" />
+                  <option value="UFC" />
+                  <option value="USP" />
+                </datalist>
               </label>
             </div>
+            <label>
+              Faculdade / Departamento
+              <input name="faculty" defaultValue={labInfo.faculty ?? ''} placeholder="Ex.: FANAT, DCA, CAMEAM" maxLength={120} />
+            </label>
             <div className="modal-row-2">
               <label>
                 Cor do laboratório

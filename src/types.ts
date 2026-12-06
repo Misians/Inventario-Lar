@@ -15,6 +15,7 @@ export type Laboratory = {
   code: string
   name: string
   short_description: string
+  university?: string
   faculty?: string
   accepts_partnerships?: boolean
   partnership_notes?: string
@@ -113,6 +114,7 @@ export type AccessProfile = {
   account_role: Role
   affiliation?: AffiliationType
   requested_affiliation?: AffiliationType
+  university?: string
   status: 'pending' | 'approved' | 'rejected'
   labs?: LabId[]
   created_at: string

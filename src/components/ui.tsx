@@ -16,6 +16,7 @@ export function Login() {
   const [matricula, setMatricula] = useState('')
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
+  const [university, setUniversity] = useState('UERN')
   const [affiliation, setAffiliation] = useState<AffiliationType>('bolsista')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -106,6 +107,7 @@ export function Login() {
             account_role: requestedRole,
             affiliation,
             requested_affiliation: affiliation,
+            university: university.trim().toUpperCase() || 'UERN',
             labs: [],
             status: 'pending',
             created_at: new Date().toISOString(),
@@ -247,6 +249,25 @@ export function Login() {
                     </select>
                   </label>
                 </div>
+                <label>
+                  Universidade / Instituição
+                  <input
+                    value={university}
+                    onChange={(event) => setUniversity(event.target.value)}
+                    list="signup-university-options"
+                    placeholder="Ex.: UERN, UFRN, UFERSA, IFRN..."
+                    maxLength={80}
+                    required
+                  />
+                  <datalist id="signup-university-options">
+                    <option value="UERN" />
+                    <option value="UFRN" />
+                    <option value="UFERSA" />
+                    <option value="IFRN" />
+                    <option value="UFC" />
+                    <option value="USP" />
+                  </datalist>
+                </label>
                 <p className="modal-helper" style={{ margin: '2px 0 4px' }}>
                   Após confirmar seu e-mail e entrar, você poderá procurar laboratórios para solicitar vínculo ou montar um novo laboratório.
                 </p>

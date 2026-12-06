@@ -128,6 +128,19 @@ export function hasLabResource(lab: Laboratory | null | undefined, resource: Lab
   return getLabResources(lab).includes(resource)
 }
 
+export function getLabUniversity(lab?: Pick<Laboratory, 'university' | 'faculty'> | null): string {
+  if (lab?.university && lab.university.trim()) return lab.university.trim().toUpperCase()
+  const faculty = lab?.faculty?.trim() ?? ''
+  if (faculty.includes('·')) {
+    const parts = faculty.split('·').map((p) => p.trim()).filter(Boolean)
+    if (parts.length > 1) return parts[parts.length - 1].toUpperCase()
+  }
+  if (faculty && /^(UERN|UFRN|UFERSA|IFRN|UFC|USP|UNB|UFMG)$/i.test(faculty)) {
+    return faculty.toUpperCase()
+  }
+  return 'UERN'
+}
+
 /**
  * Returns metadata for a laboratory ID, preferring live Firestore labs.
  */
