@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { addDoc, collection, doc, getDocs, query, setDoc, where } from 'firebase/firestore'
-import { ArrowRight, Building2, Check, Clock3, Eye, FolderKanban, Globe, Handshake, Plus, Search, UserPlus } from 'lucide-react'
+import { Check, Clock3, Globe, GraduationCap, Image as ImageIcon, Plus, Search } from 'lucide-react'
+import labThumbImg from '../assets/lab-thumb.webp'
 import { db } from '../lib/firebase'
 import { DEFAULT_LAB_RESOURCES, LAB_RESOURCES, getAffiliationLabel, getLabResources } from '../lib/labs'
 import type { AccessProfile, LabId, LabJoinRequest, LabPalette, LabResource, Laboratory, Project } from '../types'
@@ -37,12 +38,11 @@ export function NetworkPage({
   const [newLabPalette, setNewLabPalette] = useState<LabPalette>('ocean')
   const [newLabPartnerships, setNewLabPartnerships] = useState(true)
   const [newLabResources, setNewLabResources] = useState<LabResource[]>(DEFAULT_LAB_RESOURCES)
+  const [newLabBgImage, setNewLabBgImage] = useState('')
   const [feedback, setFeedback] = useState('')
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [inspectingLabId, setInspectingLabId] = useState<LabId | null>(null)
-  const [joinTargetLab, setJoinTargetLab] = useState<Laboratory | null>(null)
-  const [joinMessage, setJoinMessage] = useState('')
 
   useEffect(() => {
     const firestore = db
@@ -158,11 +158,12 @@ export function NetworkPage({
         labInfo={inspectingLab}
         laboratories={laboratories}
         profile={profile}
-        canManage={false}
-        isSpectator
+        canManage={profile.account_role === 'professor' && isMember}
+        isSpectator={!isMember}
         isMember={isMember}
         joinPending={joinPending}
         onBack={() => setInspectingLabId(null)}
+        onEnterWorkspace={isMember ? () => onEnterLab(inspectingLab.id) : undefined}
         onRequestJoin={requestJoinLab}
         onLabUpdated={onRefresh}
       />
@@ -194,6 +195,7 @@ export function NetworkPage({
         accepts_partnerships: newLabPartnerships,
         resources: newLabResources,
         palette: newLabPalette,
+        background_image_url: newLabBgImage.trim(),
         owner_uid: profile.id,
         status: isAdmin ? 'approved' : 'pending',
         created_at: new Date().toISOString(),
@@ -220,6 +222,7 @@ export function NetworkPage({
       setNewLabName('')
       setNewLabFaculty('')
       setNewLabDescription('')
+      setNewLabBgImage('')
       setFeedback(
         isAdmin
           ? `Laboratório ${newLabCode.trim().toUpperCase()} criado e ativado.`
@@ -309,126 +312,68 @@ export function NetworkPage({
             const acceptsPartners = lab.accepts_partnerships !== false
             const resources = getLabResources(lab)
             const pendingReq = myJoinRequests.find((r) => r.lab_id === lab.id && r.status === 'pending')
-            const labShowcase = featuredProjects.filter((proj) => {
+            const labShowcaseCount = featuredProjects.filter((proj) => {
               const pLabs = proj.labs && proj.labs.length > 0 ? proj.labs : ['lar']
               return pLabs.includes(lab.id)
-            })
+            }).length
 
             return (
-              <article key={lab.id} className={`network-card ${isCurrent ? 'current' : ''}`} data-palette={lab.palette || 'ocean'}>
-                <div className="network-card-top">
-                  <div className="network-card-identity">
-                    <span className="lab-badge" data-lab={lab.id}>{lab.code}</span>
-                    <span className="network-faculty">
-                      <Building2 size={13} /> {lab.faculty || 'UERN'}
+              <article
+                key={lab.id}
+                role="button"
+                tabIndex={0}
+                className={`network-card-vivid ${isCurrent ? 'current' : ''}`}
+                data-palette={lab.palette || 'ocean'}
+                onClick={() => setInspectingLabId(lab.id)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault()
+                    setInspectingLabId(lab.id)
+                  }
+                }}
+                aria-label={`Abrir perfil de ${lab.name}`}
+              >
+                <img
+                  src={lab.background_image_url || labThumbImg}
+                  alt=""
+                  aria-hidden="true"
+                  className="network-card-bg"
+                />
+                <div className="network-card-scrim" aria-hidden="true" />
+
+                <div className="network-card-vivid-inner">
+                  <div className="network-card-top">
+                    <span className="network-card-uni">
+                      <GraduationCap size={15} />
+                      <span>{lab.faculty || 'UERN'}</span>
                     </span>
+                    <div className="network-card-flags">
+                      {isMine && <span className="vivid-status-pill">Seu lab</span>}
+                      {!isMine && pendingReq && <span className="vivid-status-pill pending">Pendente</span>}
+                    </div>
                   </div>
-                  <div className="network-card-flags">
-                    {isMine && <span className="project-status approved">Seu lab</span>}
-                    <span className={`network-partner-badge ${acceptsPartners ? 'open' : 'closed'}`}>
-                      <Handshake size={12} /> {acceptsPartners ? 'Aceita parcerias' : 'Parcerias fechadas'}
-                    </span>
+
+                  <div className="network-card-identity-block">
+                    <span className="network-card-code">{lab.code}</span>
+                    <h3>{lab.name}</h3>
                   </div>
-                </div>
 
-                <h3>{lab.name}</h3>
-                <p className="network-desc">{lab.short_description}</p>
-                {acceptsPartners && lab.partnership_notes && (
-                  <p className="network-partner-notes">{lab.partnership_notes}</p>
-                )}
-
-                <div className="network-resources">
-                  {resources.map((resId) => (
-                    <span key={resId} className="network-resource-tag">
-                      {resourceLabelMap.get(resId) ?? resId}
-                    </span>
-                  ))}
-                </div>
-
-                {labShowcase.length > 0 && (
-                  <div className="network-showcase">
-                    <span className="network-showcase-title">
-                      <FolderKanban size={13} /> Projetos abertos para colaboração
-                    </span>
-                    <ul>
-                      {labShowcase.slice(0, 3).map((proj) => (
-                        <li key={proj.id}>
-                          <strong>{proj.name}</strong>
-                          {proj.description && <span>{proj.description}</span>}
-                        </li>
-                      ))}
-                    </ul>
+                  <div className="network-card-tags">
+                    {resources.slice(0, 3).map((resId) => (
+                      <span key={resId} className="vivid-tag">
+                        {resourceLabelMap.get(resId) ?? resId}
+                      </span>
+                    ))}
+                    {acceptsPartners && <span className="vivid-tag">Parcerias</span>}
+                    {labShowcaseCount > 0 && (
+                      <span className="vivid-tag">{labShowcaseCount} {labShowcaseCount === 1 ? 'projeto' : 'projetos'}</span>
+                    )}
                   </div>
-                )}
-
-                <div className="network-card-footer">
-                  <button
-                    type="button"
-                    className="secondary-button compact-btn"
-                    onClick={() => setInspectingLabId(lab.id)}
-                  >
-                    <Eye size={14} /> Ver perfil
-                  </button>
-                  {isMine ? (
-                    <button
-                      type="button"
-                      className={isCurrent ? 'secondary-button compact-btn' : 'primary-button compact-btn'}
-                      onClick={() => onEnterLab(lab.id)}
-                    >
-                      {isCurrent ? 'Abrir Visão geral' : `Entrar no ${lab.code}`} <ArrowRight size={14} />
-                    </button>
-                  ) : pendingReq ? (
-                    <span className="pill reservation-pending">Solicitação pendente</span>
-                  ) : (
-                    <button
-                      type="button"
-                      className="primary-button compact-btn"
-                      onClick={() => {
-                        setJoinTargetLab(lab)
-                        setJoinMessage('')
-                      }}
-                    >
-                      <UserPlus size={14} /> Solicitar vínculo
-                    </button>
-                  )}
                 </div>
               </article>
             )
           })}
         </div>
-      )}
-
-      {joinTargetLab && (
-        <Modal title={`Solicitar participação no ${joinTargetLab.code}`} onClose={() => setJoinTargetLab(null)}>
-          <form
-            onSubmit={async (event) => {
-              event.preventDefault()
-              setSubmitting(true)
-              try {
-                await requestJoinLab(joinTargetLab, joinMessage)
-                setJoinTargetLab(null)
-                setJoinMessage('')
-              } finally {
-                setSubmitting(false)
-              }
-            }}
-          >
-            <label>
-              Mensagem para a coordenação do laboratório
-              <textarea
-                value={joinMessage}
-                onChange={(event) => setJoinMessage(event.target.value)}
-                rows={4}
-                maxLength={500}
-                placeholder="Conte brevemente seu interesse, curso/área ou em qual projeto aberto gostaria de colaborar..."
-                required
-              />
-            </label>
-            <button type="submit" className="primary-button full" disabled={submitting}>
-              {submitting ? 'Enviando solicitação...' : 'Enviar solicitação com mensagem'}
-            </button>
-          </form>
-        </Modal>
       )}
 
       {createModalOpen && (
@@ -469,6 +414,32 @@ export function NetworkPage({
                 Aceita parcerias
               </label>
             </div>
+            <label>
+              <ImageIcon size={13} style={{ verticalAlign: '-2px', marginRight: 4 }} />Foto de fundo do laboratório (opcional — aparece com transparência no card)
+              <input
+                value={newLabBgImage}
+                onChange={(event) => setNewLabBgImage(event.target.value)}
+                placeholder="Cole uma URL HTTPS ou envie uma foto abaixo"
+              />
+              <input
+                type="file"
+                accept="image/*"
+                style={{ marginTop: 4 }}
+                onChange={(event) => {
+                  const file = event.target.files?.[0]
+                  if (!file) return
+                  if (file.size > 400 * 1024) {
+                    setError('Use uma imagem até 400 KB ou informe um link HTTPS.')
+                    return
+                  }
+                  const reader = new FileReader()
+                  reader.onload = () => {
+                    if (typeof reader.result === 'string') setNewLabBgImage(reader.result)
+                  }
+                  reader.readAsDataURL(file)
+                }}
+              />
+            </label>
             <div className="login-labs-picker">
               <span>Recursos disponíveis no laboratório</span>
               <div className="lab-resources-grid">

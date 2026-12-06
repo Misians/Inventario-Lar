@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { addDoc, collection, deleteDoc, doc, getDocs, query, setDoc, updateDoc, where } from 'firebase/firestore'
 import { ArrowLeft, Building2, Eye, FileText, FolderKanban, Handshake, Image as ImageIcon, Megaphone, Pin, Plus, Settings2, Trash2, UserPlus, Video } from 'lucide-react'
+import labThumbImg from '../assets/lab-thumb.webp'
 import { db } from '../lib/firebase'
 import { LAB_RESOURCES, getLabResources } from '../lib/labs'
 import { canEditLabContent as checkCanEditLabContent, filterOpenProjectsForLab } from '../lib/permissions'
@@ -37,6 +38,7 @@ export function LabProfilePage({
   isMember = true,
   joinPending = false,
   onBack,
+  onEnterWorkspace,
   onRequestJoin,
   onLabUpdated,
 }: {
@@ -49,6 +51,7 @@ export function LabProfilePage({
   isMember?: boolean
   joinPending?: boolean
   onBack?: () => void
+  onEnterWorkspace?: () => void
   onRequestJoin?: (lab: Laboratory, message: string) => Promise<void>
   onLabUpdated: () => void
 }) {
@@ -60,6 +63,7 @@ export function LabProfilePage({
   const [joinModalOpen, setJoinModalOpen] = useState(false)
   const [joinMessage, setJoinMessage] = useState('')
   const [sendingJoin, setSendingJoin] = useState(false)
+  const [profileBgUrl, setProfileBgUrl] = useState(labInfo.background_image_url ?? '')
   const [postFilter, setPostFilter] = useState<'all' | LabPostType>('all')
   const [composerOpen, setComposerOpen] = useState(false)
   const [postType, setPostType] = useState<LabPostType>('noticia')
@@ -218,6 +222,7 @@ export function LabProfilePage({
     const partnershipNotes = String(form.get('partnership_notes') ?? '').trim()
     const palette = String(form.get('palette') || labInfo.palette) as LabPalette
     const nextOwnerUid = String(form.get('owner_uid') ?? '').trim() || labInfo.owner_uid || profile.id
+    const backgroundImageUrl = String(form.get('background_image_url') ?? profileBgUrl).trim()
     const selectedResources = form.getAll('resources').map((item) => String(item)) as LabResource[]
     const resources: LabResource[] = selectedResources.length > 0 ? selectedResources : activeResources
 
@@ -232,6 +237,7 @@ export function LabProfilePage({
           accepts_partnerships: acceptsPartnerships,
           partnership_notes: partnershipNotes,
           palette,
+          background_image_url: backgroundImageUrl,
           owner_uid: nextOwnerUid,
           resources,
           status: labInfo.status ?? 'approved',
@@ -281,7 +287,7 @@ export function LabProfilePage({
 
   return (
     <section className="social-lab-page">
-      {isSpectator && (
+      {(isSpectator || onBack || onEnterWorkspace) && (
         <div className="spectator-bar">
           <div className="spectator-bar-left">
             {onBack && (
@@ -289,10 +295,14 @@ export function LabProfilePage({
                 <ArrowLeft size={14} /> Voltar à rede
               </button>
             )}
-            <span className="spectator-badge"><Eye size={13} /> Modo espectador</span>
+            {isSpectator && <span className="spectator-badge"><Eye size={13} /> Modo espectador</span>}
           </div>
           <div className="spectator-bar-right">
-            {isMember ? (
+            {onEnterWorkspace ? (
+              <button type="button" className="primary-button compact-btn" onClick={onEnterWorkspace}>
+                Acessar painel do {labInfo.code}
+              </button>
+            ) : isMember ? (
               <span className="project-status approved">Você já participa deste lab</span>
             ) : joinPending ? (
               <span className="pill reservation-pending">Solicitação pendente</span>
@@ -307,6 +317,11 @@ export function LabProfilePage({
 
       <header className="lab-profile-card" data-palette={labInfo.palette || 'ocean'}>
         <div className="lab-profile-banner" aria-hidden="true">
+          <img
+            src={labInfo.background_image_url || labThumbImg}
+            alt=""
+            className="lab-profile-banner-bg"
+          />
           <div className="lab-profile-banner-pattern" />
           <span className="lab-profile-banner-code">{labInfo.code}</span>
         </div>
@@ -615,6 +630,33 @@ export function LabProfilePage({
             <label>
               Detalhes sobre parcerias (opcional)
               <input name="partnership_notes" defaultValue={labInfo.partnership_notes ?? ''} placeholder="Áreas de interesse, editais, contato..." maxLength={240} />
+            </label>
+            <label>
+              <ImageIcon size={13} style={{ verticalAlign: '-2px', marginRight: 4 }} />Foto de fundo do laboratório (aparece com transparência no card)
+              <input
+                name="background_image_url"
+                value={profileBgUrl}
+                onChange={(event) => setProfileBgUrl(event.target.value)}
+                placeholder="Cole uma URL HTTPS ou envie uma foto abaixo"
+              />
+              <input
+                type="file"
+                accept="image/*"
+                style={{ marginTop: 4 }}
+                onChange={(event) => {
+                  const file = event.target.files?.[0]
+                  if (!file) return
+                  if (file.size > 400 * 1024) {
+                    setError('Use uma imagem até 400 KB ou informe um link HTTPS.')
+                    return
+                  }
+                  const reader = new FileReader()
+                  reader.onload = () => {
+                    if (typeof reader.result === 'string') setProfileBgUrl(reader.result)
+                  }
+                  reader.readAsDataURL(file)
+                }}
+              />
             </label>
             <label>
               Professor responsável pelo laboratório (pode transferir a responsabilidade)

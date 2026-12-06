@@ -20,6 +20,7 @@ export type Laboratory = {
   partnership_notes?: string
   resources?: LabResource[]
   palette: LabPalette
+  background_image_url?: string
   owner_uid?: string
   status?: 'approved' | 'pending'
   created_at?: string
