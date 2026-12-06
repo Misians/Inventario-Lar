@@ -561,20 +561,21 @@ export function ProjectsPage({ profile, canManage, activeLab = 'interlabs', labo
               visibleProjects.map((project) => {
                 const status = membershipStatuses[project.id]
                 const leaderName = professors.find((item) => item.id === project.leader_id)?.full_name ?? 'Não definido'
+                const primaryLab = getLabInfo((project.labs && project.labs.length > 0 ? project.labs : ['lar'])[0], laboratories)
                 return (
-                  <article className="project-card" key={project.id}>
+                  <article className="project-card project-card-vivid" data-palette={primaryLab.palette || 'ocean'} key={project.id}>
                     <div className="project-card-top">
-                      <span className="settings-icon"><FolderKanban size={18} /></span>
+                      <span className="project-vivid-icon"><FolderKanban size={18} /></span>
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                         {(project.labs && project.labs.length > 0 ? project.labs : ['lar']).map((labId) => {
                           const lab = getLabInfo(labId, laboratories)
-                          return <span key={labId} className="lab-badge" data-lab={lab.id}>{lab.code}</span>
+                          return <span key={labId} className="vivid-tag">{lab.code}</span>
                         })}
                         {project.show_in_showcase && (
-                          <span className="project-status approved">Aberto p/ colaboração</span>
+                          <span className="vivid-status-pill">Aberto p/ colaboração</span>
                         )}
-                        <span className={`project-status ${status ?? 'none'}`}>
-                          {status === 'approved' ? 'Filiado' : status === 'pending' ? 'Aguardando aprovação' : status === 'rejected' ? 'Recusado' : 'Aberto'}
+                        <span className="vivid-tag">
+                          {status === 'approved' ? 'Filiado' : status === 'pending' ? 'Aguardando' : status === 'rejected' ? 'Recusado' : 'Aberto'}
                         </span>
                       </div>
                     </div>
@@ -584,22 +585,22 @@ export function ProjectsPage({ profile, canManage, activeLab = 'interlabs', labo
                     <div className="project-card-actions">
                       {profile.account_role === 'aluno' ? (
                         <>
-                          <button className="text-button" onClick={() => { void loadProjectDetails(project) }}>Detalhes →</button>
+                          <button className="project-vivid-btn-primary" onClick={() => { void loadProjectDetails(project) }}>Detalhes →</button>
                           {status === 'approved' ? (
-                            <span className="project-status approved">Membro</span>
+                            <span className="vivid-status-pill">Membro</span>
                           ) : (
-                            <button className="action-button" disabled={status === 'pending'} onClick={() => { void requestMembership(project) }}>
+                            <button className="project-vivid-btn" disabled={status === 'pending'} onClick={() => { void requestMembership(project) }}>
                               {status === 'pending' ? 'Pendente' : status === 'rejected' ? 'Solicitar novamente' : 'Ingressar'}
                             </button>
                           )}
                         </>
                       ) : (
                         <>
-                          <button className="text-button" onClick={() => { void loadProjectDetails(project) }}>Gerenciar projeto →</button>
-                          <button className="secondary-button compact-btn" onClick={() => { void toggleShowcase(project) }}>
-                            {project.show_in_showcase ? 'Fechar colaboração' : 'Abrir p/ colaboração'}
+                          <button className="project-vivid-btn-primary" onClick={() => { void loadProjectDetails(project) }}>Gerenciar →</button>
+                          <button className="project-vivid-btn" onClick={() => { void toggleShowcase(project) }}>
+                            {project.show_in_showcase ? 'Fechar colab.' : 'Abrir colab.'}
                           </button>
-                          <button className="reject-button" onClick={() => { void deleteProject(project) }}>Excluir</button>
+                          <button className="project-vivid-btn-danger" onClick={() => { void deleteProject(project) }}>Excluir</button>
                         </>
                       )}
                     </div>

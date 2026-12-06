@@ -2649,3 +2649,209 @@ textarea:focus-visible {
   font-size: 12.5px;
   color: rgba(255, 255, 255, 0.88);
 }
+
+/* =========================================================
+   NAVBAR SEM MARGEM, SIDEBAR LEGÍVEL & CARDS DE PROJETOS
+   ========================================================= */
+
+/* Sidebar: garantir texto branco/claro com alta legibilidade */
+.sidebar nav button {
+  color: rgba(236, 246, 252, 0.88) !important;
+  background: transparent;
+}
+
+.sidebar nav button .nav-label,
+.sidebar nav button .nav-icon-wrap {
+  color: inherit;
+}
+
+.sidebar nav button:hover {
+  background: rgba(255, 255, 255, 0.12) !important;
+  color: #ffffff !important;
+}
+
+.sidebar nav button.active {
+  background: rgba(255, 255, 255, 0.2) !important;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: #ffffff !important;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.24) !important;
+}
+
+.sidebar .nav-section-label,
+.sidebar .status-dot-text,
+.sidebar .user-card-info small {
+  color: rgba(214, 236, 248, 0.72) !important;
+}
+
+.sidebar .user-card-info strong {
+  color: #ffffff !important;
+}
+
+.sidebar .user-card {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+/* Top Navbar: flush edge-to-edge sem margem estranha, combinando com o tema */
+.top-navbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  margin: -18px -34px 20px;
+  padding: 12px 34px;
+  border-radius: 0;
+  background: linear-gradient(90deg, #091e2c 0%, #0f364d 55%, #124866 100%) !important;
+  border: 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 10px 26px rgba(9, 30, 44, 0.2) !important;
+  color: #ffffff;
+}
+
+@media (max-width: 960px) {
+  .top-navbar {
+    margin: -14px -16px 16px;
+    padding: 10px 16px;
+  }
+}
+
+.top-navbar .lab-dropdown-trigger,
+.top-navbar .quick-jump-search,
+.top-navbar .top-nav-btn,
+.top-navbar .icon-toggle-btn,
+.top-navbar .session-pill {
+  background: rgba(255, 255, 255, 0.12) !important;
+  border: 1px solid rgba(255, 255, 255, 0.22) !important;
+  color: #ffffff !important;
+  backdrop-filter: blur(8px);
+}
+
+.top-navbar .lab-dropdown-trigger:hover,
+.top-navbar .top-nav-btn:hover,
+.top-navbar .icon-toggle-btn:hover {
+  background: rgba(255, 255, 255, 0.2) !important;
+}
+
+.top-navbar .top-nav-btn.active {
+  background: rgba(255, 255, 255, 0.26) !important;
+  border-color: rgba(255, 255, 255, 0.45) !important;
+}
+
+.top-navbar .lab-dropdown-name,
+.top-navbar .lab-dropdown-code,
+.top-navbar .top-nav-label {
+  color: #ffffff !important;
+}
+
+.top-navbar .quick-jump-search input {
+  color: #ffffff !important;
+}
+
+.top-navbar .quick-jump-search input::placeholder {
+  color: rgba(235, 247, 255, 0.72) !important;
+}
+
+/* Cards de Projetos: mesmo visual vivo sem fundo branco */
+.project-card-vivid {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 20px;
+  border-radius: 20px;
+  border: 0 !important;
+  color: #ffffff;
+  background:
+    radial-gradient(320px 200px at 95% 5%, rgba(255, 255, 255, 0.2), transparent 65%),
+    linear-gradient(135deg, var(--lab-secondary, #124866) 0%, var(--lab-primary, #0284c7) 100%) !important;
+  box-shadow: 0 14px 32px var(--lab-glow, rgba(14, 111, 145, 0.28)) !important;
+  overflow: hidden;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease;
+}
+
+.project-card-vivid:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 20px 40px var(--lab-glow, rgba(14, 111, 145, 0.38)) !important;
+}
+
+.project-vivid-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.2);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.project-card-vivid h3 {
+  margin: 2px 0 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: #ffffff !important;
+}
+
+.project-card-vivid p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: rgba(244, 251, 255, 0.88) !important;
+}
+
+.project-card-vivid .project-card-leader {
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(244, 251, 255, 0.82) !important;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.2) !important;
+}
+
+.project-card-vivid .project-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 6px;
+}
+
+.project-vivid-btn-primary,
+.project-vivid-btn,
+.project-vivid-btn-danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 12px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.14s ease, background-color 0.15s ease;
+}
+
+.project-vivid-btn-primary {
+  background: rgba(255, 255, 255, 0.94);
+  color: var(--lab-secondary, #0c2638);
+  border: 0;
+}
+
+.project-vivid-btn {
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+}
+
+.project-vivid-btn-danger {
+  background: rgba(220, 38, 38, 0.34);
+  color: #ffffff;
+  border: 1px solid rgba(254, 202, 202, 0.45);
+}
+
+.project-vivid-btn-primary:hover,
+.project-vivid-btn:hover,
+.project-vivid-btn-danger:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.06);
+}
