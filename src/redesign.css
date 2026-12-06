@@ -2450,51 +2450,39 @@ textarea:focus-visible {
    ========================================================= */
 
 .sidebar {
-  background:
-    radial-gradient(320px 260px at 15% 5%, rgba(56, 189, 248, 0.16), transparent 65%),
-    linear-gradient(180deg, #091e2c 0%, #0e3045 55%, #124866 100%);
-  border-right: 1px solid rgba(255, 255, 255, 0.1);
+  background: linear-gradient(180deg, #f8fcff 0%, #eef6fb 55%, #e3f0f8 100%);
+  border-right: 1px solid color-mix(in srgb, var(--accent) 14%, var(--line));
+  color: var(--ink);
+}
+
+.app-shell[data-theme="dark"] .sidebar {
+  background: linear-gradient(180deg, #0b1924 0%, #0f2332 60%, #122c3f 100%);
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
   color: #e6f4fa;
 }
 
 .sidebar .uern-wordmark strong,
 .sidebar .sidebar-user-meta strong {
-  color: #ffffff;
+  color: var(--ink);
 }
 
 .sidebar .uern-wordmark span,
 .sidebar .sidebar-user-meta small,
 .sidebar .nav-group-label {
-  color: rgba(226, 243, 252, 0.68);
-}
-
-.sidebar .nav-item {
-  color: rgba(235, 247, 255, 0.84);
-  border-radius: 11px;
-}
-
-.sidebar .nav-item:hover {
-  background: rgba(255, 255, 255, 0.1);
-  color: #ffffff;
-}
-
-.sidebar .nav-item.active {
-  background: rgba(255, 255, 255, 0.16);
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  color: #ffffff;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.22);
+  color: var(--muted);
 }
 
 .sidebar .sidebar-collapse-btn,
 .sidebar .sidebar-footer .secondary-button {
-  background: rgba(255, 255, 255, 0.12);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  color: #ffffff;
+  background: var(--bg-surface);
+  border: 1px solid var(--line);
+  color: var(--ink-secondary);
 }
 
 .sidebar .sidebar-collapse-btn:hover,
 .sidebar .sidebar-footer .secondary-button:hover {
-  background: rgba(255, 255, 255, 0.2);
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg-surface));
+  color: var(--accent);
 }
 
 .workspace-header {
@@ -2654,9 +2642,9 @@ textarea:focus-visible {
    NAVBAR SEM MARGEM, SIDEBAR LEGÍVEL & CARDS DE PROJETOS
    ========================================================= */
 
-/* Sidebar: garantir texto branco/claro com alta legibilidade */
+/* Sidebar: visual limpo com degradê sutil e contraste legível */
 .sidebar nav button {
-  color: rgba(236, 246, 252, 0.88) !important;
+  color: var(--ink-secondary);
   background: transparent;
 }
 
@@ -2666,88 +2654,51 @@ textarea:focus-visible {
 }
 
 .sidebar nav button:hover {
-  background: rgba(255, 255, 255, 0.12) !important;
-  color: #ffffff !important;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--ink);
 }
 
 .sidebar nav button.active {
-  background: rgba(255, 255, 255, 0.2) !important;
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  color: #ffffff !important;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.24) !important;
+  background: linear-gradient(135deg, #0e5a7a 0%, var(--accent) 100%);
+  border: 0;
+  color: #ffffff;
+  box-shadow: 0 8px 18px color-mix(in srgb, var(--accent) 26%, transparent);
 }
 
 .sidebar .nav-section-label,
 .sidebar .status-dot-text,
 .sidebar .user-card-info small {
-  color: rgba(214, 236, 248, 0.72) !important;
+  color: var(--muted);
 }
 
 .sidebar .user-card-info strong {
-  color: #ffffff !important;
+  color: var(--ink);
 }
 
 .sidebar .user-card {
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: color-mix(in srgb, var(--bg-surface) 80%, transparent);
+  border: 1px solid var(--line);
 }
 
-/* Top Navbar: flush edge-to-edge sem margem estranha, combinando com o tema */
+/* Top Navbar: alinhada ao conteúdo com degradê sutil e limpo */
 .top-navbar {
   position: sticky;
-  top: 0;
+  top: 12px;
   z-index: 20;
-  margin: -18px -34px 20px;
-  padding: 12px 34px;
-  border-radius: 0;
-  background: linear-gradient(90deg, #091e2c 0%, #0f364d 55%, #124866 100%) !important;
-  border: 0;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: 0 10px 26px rgba(9, 30, 44, 0.2) !important;
-  color: #ffffff;
+  margin: 0 0 18px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.9) 0%, rgba(235, 246, 253, 0.86) 100%);
+  border: 1px solid color-mix(in srgb, var(--accent) 16%, var(--line));
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.05);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
 }
 
-@media (max-width: 960px) {
-  .top-navbar {
-    margin: -14px -16px 16px;
-    padding: 10px 16px;
-  }
-}
-
-.top-navbar .lab-dropdown-trigger,
-.top-navbar .quick-jump-search,
-.top-navbar .top-nav-btn,
-.top-navbar .icon-toggle-btn,
-.top-navbar .session-pill {
-  background: rgba(255, 255, 255, 0.12) !important;
-  border: 1px solid rgba(255, 255, 255, 0.22) !important;
-  color: #ffffff !important;
-  backdrop-filter: blur(8px);
-}
-
-.top-navbar .lab-dropdown-trigger:hover,
-.top-navbar .top-nav-btn:hover,
-.top-navbar .icon-toggle-btn:hover {
-  background: rgba(255, 255, 255, 0.2) !important;
-}
-
-.top-navbar .top-nav-btn.active {
-  background: rgba(255, 255, 255, 0.26) !important;
-  border-color: rgba(255, 255, 255, 0.45) !important;
-}
-
-.top-navbar .lab-dropdown-name,
-.top-navbar .lab-dropdown-code,
-.top-navbar .top-nav-label {
-  color: #ffffff !important;
-}
-
-.top-navbar .quick-jump-search input {
-  color: #ffffff !important;
-}
-
-.top-navbar .quick-jump-search input::placeholder {
-  color: rgba(235, 247, 255, 0.72) !important;
+.app-shell[data-theme="dark"] .top-navbar {
+  background: linear-gradient(135deg, rgba(14, 30, 44, 0.9) 0%, rgba(18, 45, 66, 0.86) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.3);
 }
 
 /* Cards de Projetos: mesmo visual vivo sem fundo branco */
