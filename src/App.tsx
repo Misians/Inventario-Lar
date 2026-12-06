@@ -1386,6 +1386,7 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
           </div>
         </nav>
 
+        <div className="workspace-body">
         {tab !== 'network' && tab !== 'lab_profile' && (
         <header className="workspace-header">
           <div className="workspace-header-left">
@@ -1888,6 +1889,7 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
             )}
           </div>
         )}
+        </div>
         </div>
       </main>
 

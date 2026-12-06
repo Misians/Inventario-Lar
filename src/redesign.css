@@ -2680,25 +2680,49 @@ textarea:focus-visible {
   border: 1px solid var(--line);
 }
 
-/* Top Navbar: alinhada ao conteúdo com degradê sutil e limpo */
+/* Main Content: sem padding externo para a navbar colar em cima, na sidebar e na direita */
+.main-content {
+  padding: 0 !important;
+  min-width: 0;
+}
+
+.workspace-body {
+  padding: 20px 32px 64px;
+}
+
+@media (max-width: 960px) {
+  .workspace-body {
+    padding: 14px 16px 48px;
+  }
+}
+
+/* Top Navbar: colada no topo, no menu lateral e na borda direita, com degradê sutil */
 .top-navbar {
   position: sticky;
-  top: 12px;
+  top: 0;
   z-index: 20;
-  margin: 0 0 18px;
-  padding: 10px 14px;
-  border-radius: 16px;
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.9) 0%, rgba(235, 246, 253, 0.86) 100%);
-  border: 1px solid color-mix(in srgb, var(--accent) 16%, var(--line));
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.05);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  width: 100%;
+  margin: 0 !important;
+  padding: 11px 32px !important;
+  border-radius: 0 !important;
+  background: linear-gradient(90deg, #eef6fb 0%, #f8fcff 55%, #e8f3fa 100%) !important;
+  border: 0 !important;
+  border-bottom: 1px solid color-mix(in srgb, var(--accent) 14%, var(--line)) !important;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04) !important;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+@media (max-width: 960px) {
+  .top-navbar {
+    padding: 10px 16px !important;
+  }
 }
 
 .app-shell[data-theme="dark"] .top-navbar {
-  background: linear-gradient(135deg, rgba(14, 30, 44, 0.9) 0%, rgba(18, 45, 66, 0.86) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.3);
+  background: linear-gradient(90deg, #0b1924 0%, #0f2332 55%, #122c3f 100%) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.28) !important;
 }
 
 /* Cards de Projetos: mesmo visual vivo sem fundo branco */
