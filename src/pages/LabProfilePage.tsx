@@ -7,6 +7,7 @@ import { LAB_RESOURCES, getLabResources } from '../lib/labs'
 import { canEditLabContent as checkCanEditLabContent, filterOpenProjectsForLab } from '../lib/permissions'
 import type { AccessProfile, LabId, LabPalette, LabPost, LabPostType, LabResource, Laboratory, Project, PublicProfile } from '../types'
 import { Empty, Modal } from '../components/ui'
+import { getInitials } from '../utils/format'
 import { ProjectsPage } from './ProjectsPage'
 
 function getYouTubeEmbedUrl(url: string): string | null {
@@ -304,32 +305,44 @@ export function LabProfilePage({
         </div>
       )}
 
-      <div className="lab-hero social-lab-cover" data-lab={activeLab}>
-        <div className="lab-hero-content">
-          <div className="lab-hero-status">
-            <span className="pulse-dot" />
-            <span>{labInfo.code} · {labInfo.faculty || 'UERN'}</span>
-            <span className={`hero-partner-pill ${labInfo.accepts_partnerships !== false ? 'open' : 'closed'}`}>
-              <Handshake size={12} style={{ verticalAlign: '-1px', marginRight: 4 }} />
-              {labInfo.accepts_partnerships !== false ? 'Aceita parcerias' : 'Parcerias fechadas'}
-            </span>
+      <header className="lab-profile-card" data-palette={labInfo.palette || 'ocean'}>
+        <div className="lab-profile-banner" aria-hidden="true">
+          <div className="lab-profile-banner-pattern" />
+          <span className="lab-profile-banner-code">{labInfo.code}</span>
+        </div>
+
+        <div className="lab-profile-body">
+          <div className="lab-profile-monogram" aria-hidden="true">
+            {labInfo.code.slice(0, 4)}
           </div>
-          <h2>{labInfo.name}</h2>
-          <p>{labInfo.short_description}</p>
-          {labInfo.accepts_partnerships !== false && labInfo.partnership_notes && (
-            <p style={{ fontSize: 12.5, opacity: 0.85, marginTop: -8 }}>{labInfo.partnership_notes}</p>
-          )}
+
+          <div className="lab-profile-main">
+            <div className="lab-profile-topline">
+              <span className="lab-profile-faculty">
+                <Building2 size={13} /> {labInfo.faculty || 'UERN'}
+              </span>
+              <span className={`lab-profile-partner ${labInfo.accepts_partnerships !== false ? 'open' : 'closed'}`}>
+                <Handshake size={12} />
+                {labInfo.accepts_partnerships !== false ? 'Aceita parcerias' : 'Parcerias fechadas'}
+              </span>
+            </div>
+
+            <h2>{labInfo.name}</h2>
+            <p className="lab-profile-desc">{labInfo.short_description}</p>
+          </div>
+
+          <div className="lab-profile-stats">
+            <div className="lab-profile-stat">
+              <strong>{posts.length}</strong>
+              <span>publicações</span>
+            </div>
+            <div className="lab-profile-stat">
+              <strong>{activeResources.length}</strong>
+              <span>recursos</span>
+            </div>
+          </div>
         </div>
-        <div className="social-lab-cover-meta">
-          <span className="lab-hero-metric"><Building2 size={14} /> {labInfo.faculty || 'UERN'}</span>
-          <span className="lab-hero-metric"><strong>{posts.length}</strong> publicações</span>
-          {labInfo.owner_uid && (
-            <span className="lab-hero-metric">
-              Resp.: <strong>{professors.find((p) => p.id === labInfo.owner_uid)?.full_name ?? 'Professor responsável'}</strong>
-            </span>
-          )}
-        </div>
-      </div>
+      </header>
 
       <div className="social-subnav">
         <div className="filter-pills">
@@ -421,72 +434,113 @@ export function LabProfilePage({
             </button>
           </div>
 
-          {filteredPosts.length === 0 ? (
-            <Empty text="Nenhuma notícia, edital ou convocação publicada neste laboratório ainda." />
-          ) : (
-            <div className="social-feed-list">
-              {filteredPosts.map((post) => {
-                const ytEmbed = post.video_url ? getYouTubeEmbedUrl(post.video_url) : null
-                return (
-                  <article key={post.id} className={`social-post-card ${post.pinned ? 'pinned' : ''}`}>
-                    <div className="social-post-head">
-                      <div className="social-post-badges">
-                        <span className={`post-type-badge ${post.type}`}>{typeLabel[post.type]}</span>
-                        {post.pinned && <span className="post-pin-badge"><Pin size={11} /> Fixado</span>}
-                      </div>
-                      <div className="social-post-meta">
-                        <span>{post.author_name} · {formatDate(post.created_at)}</span>
-                        {canEditContent && (
-                          <div style={{ display: 'inline-flex', gap: 6 }}>
-                            <button type="button" className="icon-toggle-btn" title={post.pinned ? 'Desafixar' : 'Fixar no topo'} onClick={() => { void togglePin(post) }}>
-                              <Pin size={14} />
-                            </button>
-                            <button type="button" className="icon-toggle-btn" title="Excluir publicação" onClick={() => { void deletePost(post) }}>
-                              <Trash2 size={14} />
-                            </button>
+          <div className="lab-profile-grid" data-palette={labInfo.palette || 'ocean'}>
+            <div className="lab-profile-feed-col">
+              {filteredPosts.length === 0 ? (
+                <Empty text="Nenhuma notícia, edital ou convocação publicada neste laboratório ainda." />
+              ) : (
+                <div className="social-feed-list">
+                  {filteredPosts.map((post) => {
+                    const ytEmbed = post.video_url ? getYouTubeEmbedUrl(post.video_url) : null
+                    return (
+                      <article key={post.id} className={`social-post-card ${post.pinned ? 'pinned' : ''}`} data-type={post.type}>
+                        <div className="social-post-head">
+                          <div className="social-post-author">
+                            <span className="social-post-avatar">{getInitials(post.author_name)}</span>
+                            <div>
+                              <strong>{post.author_name}</strong>
+                              <small>{formatDate(post.created_at)}</small>
+                            </div>
+                          </div>
+                          <div className="social-post-badges">
+                            <span className={`post-type-badge ${post.type}`}>{typeLabel[post.type]}</span>
+                            {post.pinned && <span className="post-pin-badge"><Pin size={11} /> Fixado</span>}
+                            {canEditContent && (
+                              <div style={{ display: 'inline-flex', gap: 6 }}>
+                                <button type="button" className="icon-toggle-btn" title={post.pinned ? 'Desafixar' : 'Fixar no topo'} onClick={() => { void togglePin(post) }}>
+                                  <Pin size={14} />
+                                </button>
+                                <button type="button" className="icon-toggle-btn" title="Excluir publicação" onClick={() => { void deletePost(post) }}>
+                                  <Trash2 size={14} />
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        <h3>{post.title}</h3>
+                        <p className="social-post-content">{post.content}</p>
+
+                        {post.image_url && (
+                          <div className="social-post-media">
+                            <img src={post.image_url} alt={post.title} />
                           </div>
                         )}
-                      </div>
-                    </div>
 
-                    <h3>{post.title}</h3>
-                    <p className="social-post-content">{post.content}</p>
-
-                    {post.image_url && (
-                      <div className="social-post-media">
-                        <img src={post.image_url} alt={post.title} />
-                      </div>
-                    )}
-
-                    {post.video_url && (
-                      <div className="social-post-media">
-                        {ytEmbed ? (
-                          <iframe
-                            src={ytEmbed}
-                            title={post.title}
-                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                            allowFullScreen
-                          />
-                        ) : (
-                          <a href={post.video_url} target="_blank" rel="noopener noreferrer" className="secondary-button compact-btn">
-                            <Video size={14} /> Assistir vídeo
-                          </a>
+                        {post.video_url && (
+                          <div className="social-post-media">
+                            {ytEmbed ? (
+                              <iframe
+                                src={ytEmbed}
+                                title={post.title}
+                                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                                allowFullScreen
+                              />
+                            ) : (
+                              <a href={post.video_url} target="_blank" rel="noopener noreferrer" className="secondary-button compact-btn">
+                                <Video size={14} /> Assistir vídeo
+                              </a>
+                            )}
+                          </div>
                         )}
-                      </div>
-                    )}
 
-                    {post.document_url && (
-                      <div className="social-post-doc">
-                        <a href={post.document_url} target="_blank" rel="noopener noreferrer" className="secondary-button compact-btn">
-                          <FileText size={14} /> {post.document_label || 'Abrir documento / edital'}
-                        </a>
-                      </div>
-                    )}
-                  </article>
-                )
-              })}
+                        {post.document_url && (
+                          <div className="social-post-doc">
+                            <a href={post.document_url} target="_blank" rel="noopener noreferrer" className="secondary-button compact-btn">
+                              <FileText size={14} /> {post.document_label || 'Abrir documento / edital'}
+                            </a>
+                          </div>
+                        )}
+                      </article>
+                    )
+                  })}
+                </div>
+              )}
             </div>
-          )}
+
+            <aside className="lab-profile-aside">
+              <div className="lab-aside-card">
+                <h4>Sobre o laboratório</h4>
+                <p>{labInfo.short_description}</p>
+                {labInfo.accepts_partnerships !== false && labInfo.partnership_notes && (
+                  <div className="lab-aside-note">
+                    <strong>Parcerias &amp; Editais</strong>
+                    <span>{labInfo.partnership_notes}</span>
+                  </div>
+                )}
+                {labInfo.owner_uid && (
+                  <div className="lab-aside-owner">
+                    <span>Coordenação</span>
+                    <strong>{professors.find((p) => p.id === labInfo.owner_uid)?.full_name ?? 'Professor responsável'}</strong>
+                  </div>
+                )}
+              </div>
+
+              <div className="lab-aside-card">
+                <h4>Infraestrutura ativa</h4>
+                <div className="lab-aside-resources">
+                  {activeResources.map((resId) => {
+                    const info = LAB_RESOURCES.find((item) => item.id === resId)
+                    return (
+                      <span key={resId} className="lab-resource-chip">
+                        {info?.label ?? resId}
+                      </span>
+                    )
+                  })}
+                </div>
+              </div>
+            </aside>
+          </div>
         </>
       )}
 
@@ -541,9 +595,12 @@ export function LabProfilePage({
               <label>
                 Cor do laboratório
                 <select name="palette" defaultValue={labInfo.palette ?? 'ocean'}>
-                  <option value="ocean">Azul</option>
-                  <option value="emerald">Verde</option>
-                  <option value="violet">Roxo</option>
+                  <option value="ocean">Azul Oceano</option>
+                  <option value="cyan">Ciano Elétrico</option>
+                  <option value="emerald">Verde Esmeralda</option>
+                  <option value="violet">Roxo Criativo</option>
+                  <option value="amber">Âmbar Solar</option>
+                  <option value="rose">Rosa Coral</option>
                 </select>
               </label>
               <label className="reservation-finish-spool" style={{ alignSelf: 'end', paddingBottom: 10 }}>

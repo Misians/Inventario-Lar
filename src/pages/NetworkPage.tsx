@@ -315,7 +315,7 @@ export function NetworkPage({
             })
 
             return (
-              <article key={lab.id} className={`network-card ${isCurrent ? 'current' : ''}`}>
+              <article key={lab.id} className={`network-card ${isCurrent ? 'current' : ''}`} data-palette={lab.palette || 'ocean'}>
                 <div className="network-card-top">
                   <div className="network-card-identity">
                     <span className="lab-badge" data-lab={lab.id}>{lab.code}</span>
@@ -456,9 +456,12 @@ export function NetworkPage({
               <label>
                 Cor do laboratório
                 <select value={newLabPalette} onChange={(event) => setNewLabPalette(event.target.value as LabPalette)}>
-                  <option value="ocean">Azul</option>
-                  <option value="emerald">Verde</option>
-                  <option value="violet">Roxo</option>
+                  <option value="ocean">Azul Oceano</option>
+                  <option value="cyan">Ciano Elétrico</option>
+                  <option value="emerald">Verde Esmeralda</option>
+                  <option value="violet">Roxo Criativo</option>
+                  <option value="amber">Âmbar Solar</option>
+                  <option value="rose">Rosa Coral</option>
                 </select>
               </label>
               <label className="reservation-finish-spool" style={{ alignSelf: 'end', paddingBottom: 10 }}>
