@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { collection, doc, getDocs, orderBy, query, updateDoc, where } from 'firebase/firestore'
-import { FileText, Search, Users } from 'lucide-react'
+import { ExternalLink, FileText, Search, Users } from 'lucide-react'
 import { db } from '../lib/firebase'
 import { LABORATORIES, getAffiliationLabel, getLabInfo, getUserLabs } from '../lib/labs'
 import type { LabId, Laboratory, ProjectMember, PublicProfile } from '../types'
-import { Empty } from '../components/ui'
-import { getInitials } from '../utils/format'
+import { Empty, Modal, PROFILE_PALETTE_GRADIENTS, UserAvatar } from '../components/ui'
 import { exportUsersPdf, type UserReportField } from '../utils/reports'
 
 type DirectoryEntry = PublicProfile & { projects: string[] }
@@ -18,6 +17,7 @@ export function UsersPage({ canManage = false, activeLab = 'lar', laboratories =
   const [reportFields, setReportFields] = useState<UserReportField[]>(['full_name', 'matricula', 'projects'])
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
+  const [selectedUser, setSelectedUser] = useState<DirectoryEntry | null>(null)
 
   useEffect(() => {
     let active = true
@@ -74,7 +74,7 @@ export function UsersPage({ canManage = false, activeLab = 'lar', laboratories =
   const filteredUsers = useMemo(() => users.filter((user) => {
     const inActiveLab = getUserLabs(user).includes(activeLab)
     const matchesRole = roleFilter === 'todos' || user.account_role === roleFilter
-    const terms = `${user.full_name} ${user.matricula} ${user.email ?? ''} ${user.projects.join(' ')}`.toLocaleLowerCase()
+    const terms = `${user.full_name} ${user.matricula} ${user.email ?? ''} ${user.projects.join(' ')} ${(user.interest_tags ?? []).join(' ')}`.toLocaleLowerCase()
     return inActiveLab && matchesRole && terms.includes(search.trim().toLocaleLowerCase())
   }), [activeLab, roleFilter, search, users])
 
@@ -224,9 +224,26 @@ export function UsersPage({ canManage = false, activeLab = 'lar', laboratories =
             filteredUsers.map((user) => (
               <div className="directory-row" key={user.id}>
                 <div className="directory-user-cell">
-                  <span className="avatar">{getInitials(user.full_name)}</span>
+                  <UserAvatar name={user.full_name} photoUrl={user.photo_url} />
                   <div>
-                    <strong>{user.full_name}</strong>
+                    <button
+                      type="button"
+                      className="directory-user-link"
+                      onClick={() => setSelectedUser(user)}
+                    >
+                      <strong>{user.full_name}</strong>
+                    </button>
+                    {user.headline && <small className="muted" style={{ display: 'block' }}>{user.headline}</small>}
+                    {user.interest_tags && user.interest_tags.length > 0 && (
+                      <div className="user-interest-tags">
+                        {user.interest_tags.slice(0, 5).map((tag) => (
+                          <span key={tag} className="interest-tag-chip">{tag}</span>
+                        ))}
+                        {user.interest_tags.length > 5 && (
+                          <span className="interest-tag-chip muted">+{user.interest_tags.length - 5}</span>
+                        )}
+                      </div>
+                    )}
                     <div className="directory-labs-row">
                       {canManage ? (
                         laboratories.map((lab) => {
@@ -264,6 +281,74 @@ export function UsersPage({ canManage = false, activeLab = 'lar', laboratories =
             <Empty text="Nenhum integrante encontrado para os filtros selecionados." />
           )}
         </div>
+      )}
+
+      {selectedUser && (
+        <Modal title="Perfil do integrante" onClose={() => setSelectedUser(null)}>
+          <div className="profile-preview-card" style={{ marginBottom: 0 }}>
+            <div
+              className="profile-preview-banner"
+              style={{
+                background: `linear-gradient(135deg, ${(PROFILE_PALETTE_GRADIENTS[selectedUser.banner_palette ?? 'ocean'] ?? PROFILE_PALETTE_GRADIENTS.ocean).from}, ${(PROFILE_PALETTE_GRADIENTS[selectedUser.banner_palette ?? 'ocean'] ?? PROFILE_PALETTE_GRADIENTS.ocean).to})`,
+              }}
+            />
+            <div className="profile-preview-body">
+              <div className="profile-preview-top">
+                <UserAvatar name={selectedUser.full_name} photoUrl={selectedUser.photo_url} size={76} className="profile-preview-avatar" />
+                <div className="profile-preview-identity">
+                  <strong>{selectedUser.full_name}</strong>
+                  <span>{selectedUser.headline || getAffiliationLabel(selectedUser.affiliation, selectedUser.account_role)}</span>
+                  <div className="profile-preview-labs">
+                    {getUserLabs(selectedUser).map((labId) => (
+                      <span key={labId} className="lab-badge" data-lab={labId}>{labId.toUpperCase()}</span>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {selectedUser.bio && <p className="profile-preview-bio">{selectedUser.bio}</p>}
+
+              {selectedUser.interest_tags && selectedUser.interest_tags.length > 0 && (
+                <div className="user-interest-tags" style={{ marginTop: 12 }}>
+                  {selectedUser.interest_tags.map((tag) => (
+                    <span key={tag} className="interest-tag-chip">{tag}</span>
+                  ))}
+                </div>
+              )}
+
+              {selectedUser.projects.length > 0 && (
+                <div style={{ marginTop: 14 }}>
+                  <small className="muted" style={{ display: 'block', marginBottom: 4 }}>Projetos</small>
+                  <div className="user-interest-tags">
+                    {selectedUser.projects.map((proj) => (
+                      <span key={proj} className="interest-tag-chip muted">{proj}</span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {selectedUser.links && (selectedUser.links.github || selectedUser.links.linkedin || selectedUser.links.lattes) && (
+                <div className="profile-preview-links">
+                  {selectedUser.links.github && (
+                    <a href={selectedUser.links.github} target="_blank" rel="noopener noreferrer" className="profile-link-pill">
+                      <ExternalLink size={12} /> GitHub
+                    </a>
+                  )}
+                  {selectedUser.links.linkedin && (
+                    <a href={selectedUser.links.linkedin} target="_blank" rel="noopener noreferrer" className="profile-link-pill">
+                      <ExternalLink size={12} /> LinkedIn
+                    </a>
+                  )}
+                  {selectedUser.links.lattes && (
+                    <a href={selectedUser.links.lattes} target="_blank" rel="noopener noreferrer" className="profile-link-pill">
+                      <ExternalLink size={12} /> Lattes
+                    </a>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </Modal>
       )}
     </section>
   )

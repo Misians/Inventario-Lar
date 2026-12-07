@@ -106,6 +106,12 @@ export type Reservation = {
   created_at: string
 }
 
+export type ProfileLinks = {
+  github?: string
+  linkedin?: string
+  lattes?: string
+}
+
 export type AccessProfile = {
   id: string
   matricula: string
@@ -115,6 +121,12 @@ export type AccessProfile = {
   affiliation?: AffiliationType
   requested_affiliation?: AffiliationType
   university?: string
+  photo_url?: string
+  headline?: string
+  bio?: string
+  banner_palette?: LabPalette
+  links?: ProfileLinks
+  interest_tags?: string[]
   status: 'pending' | 'approved' | 'rejected'
   labs?: LabId[]
   created_at: string
@@ -122,6 +134,7 @@ export type AccessProfile = {
 
 export type Tab =
   | 'network'
+  | 'forum'
   | 'overview'
   | 'lab_profile'
   | 'equipment'
@@ -269,6 +282,47 @@ export type PublicProfile = {
   email?: string
   account_role: Role
   affiliation?: AffiliationType
+  photo_url?: string
+  headline?: string
+  bio?: string
+  banner_palette?: LabPalette
+  links?: ProfileLinks
+  interest_tags?: string[]
   labs?: LabId[]
   status: 'approved'
+}
+
+export type ForumCategory = 'geral' | 'interlabs' | 'duvidas' | 'projetos' | 'equipamentos'
+
+export type ForumPost = {
+  id: string
+  title: string
+  content: string
+  category: ForumCategory
+  lab_id?: LabId | 'all'
+  tags?: string[]
+  author_uid: string
+  author_name: string
+  author_role: Role
+  author_photo_url?: string
+  author_labs?: LabId[]
+  likes?: string[]
+  reply_count?: number
+  pinned?: boolean
+  created_at: string
+  updated_at?: string
+  last_reply_at?: string
+}
+
+export type ForumReply = {
+  id: string
+  post_id: string
+  content: string
+  author_uid: string
+  author_name: string
+  author_role: Role
+  author_photo_url?: string
+  author_labs?: LabId[]
+  created_at: string
+  updated_at?: string
 }

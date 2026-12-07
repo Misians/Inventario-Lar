@@ -661,3 +661,92 @@ export function Pagination({ page, total, onChange }: { page: number; total: num
     </div>
   )
 }
+
+export const INTEREST_TAG_OPTIONS = [
+  'Robótica',
+  'IA & Machine Learning',
+  'Visão Computacional',
+  'Impressão 3D',
+  'Eletrônica & Embarcados',
+  'IoT',
+  'CAD & Mecânica',
+  'Corte a Laser / CNC',
+  'Controle & Automação',
+  'Software & Web',
+  'Sistemas Autônomos',
+  'Pesquisa & Extensão',
+] as const
+
+export const PROFILE_PALETTE_GRADIENTS: Record<'ocean' | 'violet' | 'emerald' | 'amber' | 'rose' | 'cyan', { label: string; from: string; to: string }> = {
+  ocean: { label: 'Oceano', from: '#2563eb', to: '#0ea5e9' },
+  violet: { label: 'Violeta', from: '#7c3aed', to: '#a855f7' },
+  emerald: { label: 'Esmeralda', from: '#059669', to: '#10b981' },
+  amber: { label: 'Âmbar', from: '#d97706', to: '#f59e0b' },
+  rose: { label: 'Rosa', from: '#e11d48', to: '#f43f5e' },
+  cyan: { label: 'Ciano', from: '#0891b2', to: '#06b6d4' },
+}
+
+export function UserAvatar({
+  name,
+  photoUrl,
+  size,
+  className = '',
+}: {
+  name: string
+  photoUrl?: string | null
+  size?: number
+  className?: string
+}) {
+  const style = size ? { width: size, height: size, fontSize: Math.max(11, Math.round(size * 0.36)) } : undefined
+  if (photoUrl) {
+    return (
+      <span className={`avatar has-photo ${className}`.trim()} style={style}>
+        <img src={photoUrl} alt={name} />
+      </span>
+    )
+  }
+  return <span className={`avatar ${className}`.trim()} style={style}>{getInitials(name)}</span>
+}
+
+/**
+ * Resizes and compresses a user-selected image into a compact Data URL
+ * suitable for storing directly in Firestore profile documents.
+ */
+export function compressAvatarImage(file: File, maxSize = 200): Promise<string> {
+  return new Promise((resolve, reject) => {
+    if (!file.type.startsWith('image/')) {
+      reject(new Error('Selecione um arquivo de imagem válido (PNG, JPG ou WebP).'))
+      return
+    }
+    const reader = new FileReader()
+    reader.onerror = () => reject(new Error('Não foi possível ler a imagem selecionada.'))
+    reader.onload = () => {
+      const img = new Image()
+      img.onerror = () => reject(new Error('Não foi possível processar a imagem selecionada.'))
+      img.onload = () => {
+        const canvas = document.createElement('canvas')
+        canvas.width = maxSize
+        canvas.height = maxSize
+        const ctx = canvas.getContext('2d')
+        if (!ctx) {
+          reject(new Error('Navegador sem suporte a processamento de imagem.'))
+          return
+        }
+        const scale = Math.max(maxSize / img.width, maxSize / img.height)
+        const drawWidth = img.width * scale
+        const drawHeight = img.height * scale
+        const dx = (maxSize - drawWidth) / 2
+        const dy = (maxSize - drawHeight) / 2
+        ctx.drawImage(img, dx, dy, drawWidth, drawHeight)
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.82)
+        if (dataUrl.length > 120_000) {
+          resolve(canvas.toDataURL('image/jpeg', 0.65))
+        } else {
+          resolve(dataUrl)
+        }
+      }
+      img.src = String(reader.result)
+    }
+    reader.readAsDataURL(file)
+  })
+}

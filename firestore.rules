@@ -156,6 +156,7 @@ service cloud.firestore {
     match /profiles/{uid} {
       allow get: if signedIn()
         && (request.auth.uid == uid
+          || isStaff()
           || (isApproved()
             && resource.data.account_role == 'professor'
             && resource.data.status == 'approved'));
@@ -194,10 +195,34 @@ service cloud.firestore {
         && get(requestPath(uid)).data.matricula == request.resource.data.matricula
         && get(requestPath(uid)).data.full_name == request.resource.data.full_name
         && get(requestPath(uid)).data.email == request.resource.data.email;
-      allow update: if isStaff()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['labs'])
-        && request.resource.data.labs is list
-        && request.resource.data.labs.size() > 0;
+      allow update: if (isStaff()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['labs'])
+          && request.resource.data.labs is list
+          && request.resource.data.labs.size() > 0)
+        || (isApproved()
+          && request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'full_name', 'photo_url', 'interest_tags', 'headline', 'bio', 'banner_palette', 'links'
+          ])
+          && request.resource.data.full_name is string
+          && request.resource.data.full_name.size() >= 2
+          && request.resource.data.full_name.size() <= 150
+          && (!('photo_url' in request.resource.data)
+            || request.resource.data.photo_url == null
+            || (request.resource.data.photo_url is string && request.resource.data.photo_url.size() <= 200000))
+          && (!('headline' in request.resource.data)
+            || request.resource.data.headline == null
+            || (request.resource.data.headline is string && request.resource.data.headline.size() <= 120))
+          && (!('bio' in request.resource.data)
+            || request.resource.data.bio == null
+            || (request.resource.data.bio is string && request.resource.data.bio.size() <= 500))
+          && (!('banner_palette' in request.resource.data)
+            || request.resource.data.banner_palette in ['ocean', 'violet', 'emerald', 'amber', 'rose', 'cyan'])
+          && (!('links' in request.resource.data)
+            || request.resource.data.links == null
+            || request.resource.data.links is map)
+          && (!('interest_tags' in request.resource.data)
+            || (request.resource.data.interest_tags is list && request.resource.data.interest_tags.size() <= 12)));
       allow delete: if false;
     }
 
@@ -224,6 +249,30 @@ service cloud.firestore {
           && exists(profilePath(uid))
           && get(profilePath(uid)).data.status == 'approved'
           && request.resource.data.email == get(profilePath(uid)).data.email)
+        || (isApproved()
+          && request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'full_name', 'photo_url', 'interest_tags', 'headline', 'bio', 'banner_palette', 'links'
+          ])
+          && request.resource.data.full_name is string
+          && request.resource.data.full_name.size() >= 2
+          && request.resource.data.full_name.size() <= 150
+          && (!('photo_url' in request.resource.data)
+            || request.resource.data.photo_url == null
+            || (request.resource.data.photo_url is string && request.resource.data.photo_url.size() <= 200000))
+          && (!('headline' in request.resource.data)
+            || request.resource.data.headline == null
+            || (request.resource.data.headline is string && request.resource.data.headline.size() <= 120))
+          && (!('bio' in request.resource.data)
+            || request.resource.data.bio == null
+            || (request.resource.data.bio is string && request.resource.data.bio.size() <= 500))
+          && (!('banner_palette' in request.resource.data)
+            || request.resource.data.banner_palette in ['ocean', 'violet', 'emerald', 'amber', 'rose', 'cyan'])
+          && (!('links' in request.resource.data)
+            || request.resource.data.links == null
+            || request.resource.data.links is map)
+          && (!('interest_tags' in request.resource.data)
+            || (request.resource.data.interest_tags is list && request.resource.data.interest_tags.size() <= 12)))
         || (isStaff()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['labs'])
           && request.resource.data.labs is list
@@ -631,6 +680,39 @@ service cloud.firestore {
       allow read: if isApproved();
       allow create: if isLabOwner(itemLabId(request.resource.data));
       allow update, delete: if isLabOwner(itemLabId(resource.data));
+    }
+
+    match /forum_posts/{postId} {
+      allow read: if isApproved();
+      allow create: if isApproved()
+        && request.resource.data.author_uid == request.auth.uid
+        && request.resource.data.title is string
+        && request.resource.data.title.size() >= 3
+        && request.resource.data.title.size() <= 180
+        && request.resource.data.content is string
+        && request.resource.data.content.size() >= 3
+        && request.resource.data.content.size() <= 5000
+        && request.resource.data.category in ['geral', 'interlabs', 'duvidas', 'projetos', 'equipamentos'];
+      allow update: if isApproved()
+        && (
+          resource.data.author_uid == request.auth.uid
+          || isStaff()
+          || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes'])
+          || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reply_count', 'last_reply_at'])
+          || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reply_count'])
+        );
+      allow delete: if isApproved() && (resource.data.author_uid == request.auth.uid || isStaff());
+
+      match /replies/{replyId} {
+        allow read: if isApproved();
+        allow create: if isApproved()
+          && request.resource.data.author_uid == request.auth.uid
+          && request.resource.data.content is string
+          && request.resource.data.content.size() >= 1
+          && request.resource.data.content.size() <= 3000;
+        allow update: if isApproved() && resource.data.author_uid == request.auth.uid;
+        allow delete: if isApproved() && (resource.data.author_uid == request.auth.uid || isStaff());
+      }
     }
 
     match /notifications/{notificationId} {

@@ -2,15 +2,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { onAuthStateChanged, reload, sendEmailVerification, signOut } from 'firebase/auth'
 import { addDoc, arrayUnion, collection, doc, getDoc, getDocs, orderBy, query, runTransaction, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore'
-import { Accessibility, AlertCircle, ArrowDownToLine, BarChart3, Bell, CalendarDays, Check, ChevronDown, ClipboardList, Download, FileText, FolderKanban, Globe, Lightbulb, LogOut, Mail, Megaphone, Menu, Monitor, Moon, Package, PanelLeftClose, PanelLeftOpen, Plus, Printer, Scissors, Search, Settings, Settings2, ShieldCheck, Sun, UserRoundCheck, Users, X } from 'lucide-react'
+import { Accessibility, AlertCircle, ArrowDownToLine, BarChart3, Bell, CalendarDays, Check, ChevronDown, ClipboardList, Download, FileText, FolderKanban, Globe, Lightbulb, LogOut, Mail, Megaphone, Menu, MessagesSquare, Monitor, Moon, Package, PanelLeftClose, PanelLeftOpen, Plus, Printer, Scissors, Search, Settings, Settings2, ShieldCheck, Sun, UserRoundCheck, Users, X } from 'lucide-react'
 import naoRobotImg from './assets/nao-robot.png'
 import { auth, db, isFirebaseConfigured } from './lib/firebase'
 import { generateEquipmentCode, generateUnitCodes, getEquipmentUnitCodes } from './lib/codes'
 import { LABORATORIES, LAB_RESOURCES, ensureDefaultLaboratories, getAffiliationLabel, getItemLabId, getLabInfo, getLabResources, getPaletteAccent, getUserLabs, hasLabAccess } from './lib/labs'
 import type { AccessProfile, AppNotification, Equipment, FilamentStock, LabId, LabJoinRequest, LabPalette, LabResource, Laboratory, Loan, Reservation, ReservationFilamentItem, Role, Tab, UiPreferences } from './types'
 import { EquipmentTable } from './components/EquipmentTable'
-import { AccessRequests, AccessStatus, Login, Modal, Nav, PasswordChangeForm, SectionHeading, Stat, UernLogo } from './components/ui'
-import { getInitials } from './utils/format'
+import { AccessRequests, AccessStatus, Login, Modal, Nav, PasswordChangeForm, SectionHeading, Stat, UernLogo, UserAvatar } from './components/ui'
+import { ProfileSettingsCard } from './components/ProfileSettingsCard'
+import { ForumPage } from './pages/ForumPage'
 import { HistoryPage } from './pages/HistoryPage'
 import { LabProfilePage } from './pages/LabProfilePage'
 import { LaserCncPage } from './pages/LaserCncPage'
@@ -229,10 +230,10 @@ function App() {
     return <AccessStatus status={status} userUid={user.uid} onSignOut={() => { void handleSignOut() }} onResend={() => { void resendVerification() }} onRefresh={() => { void syncAccount(user) }} />
   }
   if (profile.status !== 'approved') return <AccessStatus status="pending" userUid={user.uid} onSignOut={() => { void handleSignOut() }} onResend={() => { void resendVerification() }} onRefresh={() => { void syncAccount(user) }} />
-  return <InventoryDashboard profile={profile} onSignOut={() => { void handleSignOut() }} initialError={authError} />
+  return <InventoryDashboard profile={profile} onProfileUpdated={setProfile} onSignOut={() => { void handleSignOut() }} initialError={authError} />
 }
 
-function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile: AccessProfile; onSignOut: () => void; initialError?: string }) {
+function InventoryDashboard({ profile, onProfileUpdated, onSignOut, initialError = '' }: { profile: AccessProfile; onProfileUpdated: (next: AccessProfile) => void; onSignOut: () => void; initialError?: string }) {
   const role: Role = profile.account_role
   const canManage = role === 'professor' || role === 'administrador'
   const [equipment, setEquipment] = useState<Equipment[]>([])
@@ -1053,22 +1054,29 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
   const reviewJoinRequest = async (joinReq: LabJoinRequest, approve: boolean) => {
     if (!db || !canManage) return
     try {
-      await updateDoc(doc(db, 'lab_join_requests', joinReq.id), {
-        status: approve ? 'approved' : 'rejected',
-        reviewed_by: profile.id,
-        reviewed_at: new Date().toISOString(),
-      })
+      const reviewedAt = new Date().toISOString()
       if (approve) {
-        const targetProfileSnap = await getDoc(doc(db, 'profiles', joinReq.uid))
+        const targetProfileSnap = await getDoc(doc(db, 'public_profiles', joinReq.uid))
         const existingLabs = targetProfileSnap.exists() ? getUserLabs(targetProfileSnap.data() as AccessProfile) : []
         const nextLabs = Array.from(new Set([...existingLabs, joinReq.lab_id]))
         await Promise.all([
           updateDoc(doc(db, 'profiles', joinReq.uid), { labs: nextLabs }),
           updateDoc(doc(db, 'public_profiles', joinReq.uid), { labs: nextLabs }),
+          updateDoc(doc(db, 'lab_join_requests', joinReq.id), {
+            status: 'approved',
+            reviewed_by: profile.id,
+            reviewed_at: reviewedAt,
+          }),
         ])
         if (joinReq.creates_lab) {
           await updateDoc(doc(db, 'laboratories', joinReq.lab_id), { status: 'approved' }).catch(() => null)
         }
+      } else {
+        await updateDoc(doc(db, 'lab_join_requests', joinReq.id), {
+          status: 'rejected',
+          reviewed_by: profile.id,
+          reviewed_at: reviewedAt,
+        })
       }
       setNotice(`Vínculo de ${joinReq.full_name} ao ${joinReq.lab_id.toUpperCase()} ${approve ? 'aprovado' : 'recusado'}.`)
       await loadData()
@@ -1158,6 +1166,7 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
 
   const titles: Record<Tab, { title: string; subtitle: string }> = {
     network: { title: 'Rede de laboratórios', subtitle: 'Explore laboratórios da sua instituição e de outras faculdades, projetos em destaque e parcerias.' },
+    forum: { title: 'Fórum Interlabs', subtitle: 'Conversas gerais da plataforma, dúvidas técnicas, ideias de projetos e parcerias entre laboratórios.' },
     overview: { title: 'Visão geral', subtitle: `Resumo em tempo real de equipamentos, empréstimos e atividades (${activeLabInfo.code}).` },
     lab_profile: { title: `Perfil do ${activeLabInfo.code}`, subtitle: 'Página social do laboratório: notícias, editais, convocações, projetos e personalização.' },
     equipment: { title: 'Equipamentos', subtitle: 'Consulte o catálogo, laboratório responsável e registre movimentações.' },
@@ -1221,6 +1230,7 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
         <nav>
           <span className="nav-section-label">Rede</span>
           <Nav active={tab === 'network'} click={() => selectTab('network')} icon={<Globe size={18} />} title="Rede de Labs">Rede de Labs</Nav>
+          <Nav active={tab === 'forum'} click={() => selectTab('forum')} icon={<MessagesSquare size={18} />} title="Fórum Interlabs">Fórum Interlabs</Nav>
 
           {hasAnyLab && (
             <>
@@ -1263,7 +1273,7 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
 
         <div className="sidebar-bottom">
           <button type="button" className="user-card" onClick={() => selectTab('settings')} title={`${profile.full_name} · ${roleLabel}`}>
-            <div className="avatar">{getInitials(profile.full_name)}</div>
+            <UserAvatar name={profile.full_name} photoUrl={profile.photo_url} />
             <div className="user-card-info">
               <strong>{profile.full_name}</strong>
               <small>{roleLabel}</small>
@@ -1448,6 +1458,14 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
             profile={profile}
             canManage={canManage}
             onLabUpdated={() => { void loadData() }}
+          />
+        )}
+
+        {tab === 'forum' && (
+          <ForumPage
+            profile={profile}
+            canManage={canManage}
+            laboratories={laboratories}
           />
         )}
 
@@ -1735,6 +1753,11 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
 
         {tab === 'settings' && (
           <div className="settings-grid">
+            <ProfileSettingsCard
+              profile={profile}
+              onProfileUpdated={onProfileUpdated}
+            />
+
             <section className="settings-card">
               <div className="settings-heading">
                 <span className="settings-icon"><Settings2 size={19} /></span>
