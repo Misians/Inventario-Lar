@@ -1262,7 +1262,6 @@ function InventoryDashboard({ profile, onSignOut, initialError = '' }: { profile
         </nav>
 
         <div className="sidebar-bottom">
-          <div className="status-dot" title="Conectado ao Firebase"><span /> <span className="status-dot-text">Conectado ao Firebase</span></div>
           <button type="button" className="user-card" onClick={() => selectTab('settings')} title={`${profile.full_name} · ${roleLabel}`}>
             <div className="avatar">{getInitials(profile.full_name)}</div>
             <div className="user-card-info">

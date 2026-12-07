@@ -72,8 +72,8 @@ export function Login() {
       setMessage('Configure o Firebase. Veja FIREBASE_SETUP.md.')
       return
     }
-    if (password.length < 12 || password.length > 72) {
-      setMessage('A senha deve ter entre 12 e 72 caracteres.')
+    if (password.length < 8 || password.length > 72) {
+      setMessage('A senha deve ter entre 8 e 72 caracteres.')
       return
     }
 
@@ -293,9 +293,9 @@ export function Login() {
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
                   type={showPassword ? 'text' : 'password'}
-                  placeholder={mode === 'signup' ? 'Mínimo de 12 caracteres' : 'Digite sua senha'}
+                  placeholder={mode === 'signup' ? 'Mínimo de 8 caracteres' : 'Digite sua senha'}
                   autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-                  minLength={12}
+                  minLength={8}
                   maxLength={72}
                   required
                 />
@@ -344,8 +344,8 @@ export function PasswordChangeForm({ onClose }: { onClose: () => void }) {
       setMessage('Entre novamente para alterar sua senha.')
       return
     }
-    if (newPassword.length < 12 || newPassword.length > 72) {
-      setMessage('A nova senha deve ter entre 12 e 72 caracteres.')
+    if (newPassword.length < 8 || newPassword.length > 72) {
+      setMessage('A nova senha deve ter entre 8 e 72 caracteres.')
       return
     }
     if (newPassword !== confirmPassword) {
@@ -368,13 +368,13 @@ export function PasswordChangeForm({ onClose }: { onClose: () => void }) {
     <form className="settings-password-form" onSubmit={submit}>
       <label>
         Nova senha
-        <input value={newPassword} onChange={(event) => setNewPassword(event.target.value)} type="password" placeholder="Mínimo de 12 caracteres" autoComplete="new-password" minLength={12} maxLength={72} required />
+        <input value={newPassword} onChange={(event) => setNewPassword(event.target.value)} type="password" placeholder="Mínimo de 8 caracteres" autoComplete="new-password" minLength={8} maxLength={72} required />
       </label>
       <label>
         Confirme a nova senha
-        <input value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} type="password" placeholder="Repita a nova senha" autoComplete="new-password" minLength={12} maxLength={72} required />
+        <input value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} type="password" placeholder="Repita a nova senha" autoComplete="new-password" minLength={8} maxLength={72} required />
       </label>
-      <small>Use entre 12 e 72 caracteres.</small>
+      <small>Use entre 8 e 72 caracteres.</small>
       {message && <div className="login-error">{message}</div>}
       <button className="primary-button full" disabled={submitting}>{submitting ? 'Salvando...' : 'Salvar nova senha'}</button>
     </form>
